@@ -48,7 +48,7 @@ jobs:
           $pkg = 'paket/Skarmtidstimer'
           New-Item -ItemType Directory -Force "$pkg/publicerat/Release", "$pkg/verktyg" | Out-Null
           Copy-Item publicerat/Release/Skarmtidstimer.exe "$pkg/publicerat/Release/"
-          Copy-Item installera.ps1, avinstallera.ps1, README.md "$pkg/"
+          Copy-Item installera.ps1, avinstallera.ps1, installera.cmd, avinstallera.cmd, README.md "$pkg/"
           Copy-Item verktyg/barnkonton.ps1 "$pkg/verktyg/"
           New-Item -ItemType Directory -Force paket-test | Out-Null
           Copy-Item publicerat/Test/Skarmtidstimer.exe paket-test/

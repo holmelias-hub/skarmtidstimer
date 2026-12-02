@@ -172,7 +172,9 @@ tiden gått ut. Har du en virtuell maskin är det ännu tryggare.
 
 1. Bygg release-versionen (`.\bygg.ps1`).
 2. Öppna **PowerShell som administratör** i mappen `Skarmtidstimer`.
-3. Kör `.\installera.ps1`. Skriptet listar datorns vanliga (icke-admin) konton och frågar
+3. Kör `.\installera.ps1`. Om Windows säger att skript inte får köras: högerklicka i stället på
+   **installera.cmd** och välj **Kör som administratör**. Den startar samma skript utan att
+   ändra datorns inställningar för skript. Skriptet listar datorns vanliga (icke-admin) konton och frågar
    vilka som är barnens. Du kan också ange dem direkt: `.\installera.ps1 -Barnkonton "Alva","Theo"`.
    Barnkontona måste ha loggat in minst en gång innan.
 
