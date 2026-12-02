@@ -27,6 +27,12 @@
     <DefineConstants>$(DefineConstants);TESTLAGE</DefineConstants>
   </PropertyGroup>
 
+  <!-- WPF-projekt tar bort System.IO från de automatiska using-satserna
+       (krock med System.Windows.Shapes.Path), så den läggs till här. -->
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Assets\Skarmtidstimer.ico" />
   </ItemGroup>
