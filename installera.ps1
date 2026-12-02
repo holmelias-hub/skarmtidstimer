@@ -50,7 +50,8 @@ if ($svc) {
     Start-Sleep -Seconds 2
 }
 Get-Process -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-& taskkill.exe /F /IM Skarmtidstimer.exe 2>$null | Out-Null
+# Via cmd.exe: Windows PowerShell 5.1 gör annars "processen hittades inte" till ett stoppande fel.
+& cmd.exe /c "taskkill /F /IM Skarmtidstimer.exe >nul 2>&1"
 Start-Sleep -Milliseconds 800
 
 # 2. Kopiera programmet

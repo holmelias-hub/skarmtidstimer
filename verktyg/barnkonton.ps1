@@ -49,7 +49,7 @@ function Set-Aktivitetshanteraren {
             & reg.exe add $nyckel /v DisableTaskMgr /t REG_DWORD /d 1 /f | Out-Null
         }
         else {
-            & reg.exe delete $nyckel /v DisableTaskMgr /f 2>$null | Out-Null
+            & cmd.exe /c "reg delete `"$nyckel`" /v DisableTaskMgr /f >nul 2>&1"
         }
         return $true
     }
