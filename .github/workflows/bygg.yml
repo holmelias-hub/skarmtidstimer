@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   bygg:
     runs-on: windows-latest
@@ -62,3 +65,16 @@ jobs:
           name: Skarmtidstimer-testversion
           path: paket-test/
           retention-days: 30
+
+      - name: Publicera som release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path paket/Skarmtidstimer -DestinationPath Skarmtidstimer-installation.zip
+          Compress-Archive -Path paket-test/* -DestinationPath Skarmtidstimer-testversion.zip
+          $tag = "bygge-${{ github.run_number }}"
+          gh release create $tag Skarmtidstimer-installation.zip Skarmtidstimer-testversion.zip `
+            --title "Skärmtidstimer, bygge ${{ github.run_number }}" `
+            --notes "Skarmtidstimer-installation.zip: packa upp och kör installera.ps1 som administratör. Skarmtidstimer-testversion.zip: testläget (sekunder + nödutgång), installera inte på barnens dator." `
+            --latest
