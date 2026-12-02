@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Skarmtidstimer</AssemblyName>
+    <RootNamespace>Skarmtidstimer</RootNamespace>
+    <StartupObject>Skarmtidstimer.Program</StartupObject>
+    <ApplicationIcon>Assets\Skarmtidstimer.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Skärmtidstimer</Product>
+    <AssemblyTitle>Skärmtidstimer</AssemblyTitle>
+    <Description>Skärmtidstimer – visuell nedräkning för skärmtid</Description>
+    <Company>Skärmtidstimer</Company>
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>sv</SatelliteResourceLanguages>
+    <!-- Gör att projektet även kan kompileras på Linux/macOS (t.ex. i CI). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <!-- Debug-bygget = TESTLÄGE: sekunder i stället för minuter + nödutgång.
+       Release-bygget har inte symbolen, så nödutgången kompileras bort helt. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);TESTLAGE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Skarmtidstimer.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,34 @@
+﻿#Requires -RunAsAdministrator
+<# Tar bort Skärmtidstimer. Kör i PowerShell som administratör. #>
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'verktyg\barnkonton.ps1')
+$Visningsnamn = 'Sk' + [char]0x00E4 + 'rmtidstimer'
+$InstallDir   = Join-Path $env:ProgramFiles 'Skarmtidstimer'
+$DataDir      = Join-Path $env:ProgramData 'Skarmtidstimer'
+
+if (Get-Service -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue) {
+    Stop-Service -Name 'Skarmtidstimer' -Force -ErrorAction SilentlyContinue
+    & sc.exe delete Skarmtidstimer | Out-Null
+    Start-Sleep -Seconds 2
+}
+Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue
+Get-Process -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+& taskkill.exe /F /IM Skarmtidstimer.exe 2>$null | Out-Null
+Start-Sleep -Milliseconds 800
+
+foreach ($dir in @([Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('CommonPrograms'))) {
+    Remove-Item -Path (Join-Path $dir "$Visningsnamn.lnk") -ErrorAction SilentlyContinue
+}
+Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+
+$svar = Read-Host "Slå på Aktivitetshanteraren igen för alla vanliga konton? (j/n)"
+if ($svar -eq 'j') {
+    foreach ($u in Get-Barnkandidater) {
+        try { if (Set-Aktivitetshanteraren -Konto $u.Name -Avstangd $false) { Write-Host "Aktivitetshanteraren påslagen för '$($u.Name)'." } }
+        catch { Write-Warning "Kunde inte ändra '$($u.Name)': $($_.Exception.Message)" }
+    }
+}
+
+$svar = Read-Host "Ta även bort lösenord och sparad sluttid i $DataDir? (j/n)"
+if ($svar -eq 'j') { Remove-Item -Path $DataDir -Recurse -Force -ErrorAction SilentlyContinue }
+Write-Host "$Visningsnamn är avinstallerat." -ForegroundColor Green

@@ -1,0 +1,18 @@
+<Window x:Class="Skarmtidstimer.Windows.WarningWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:Skarmtidstimer.Controls"
+        Title="Skärmtidstimer" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        ShowActivated="False" WindowStartupLocation="Manual" FontFamily="Segoe UI">
+    <Border Margin="20" Background="#FFF8E6" CornerRadius="32" BorderBrush="#F2C46B" BorderThickness="3"
+            Padding="30,24" Effect="{StaticResource SoftShadow}">
+        <StackPanel Orientation="Horizontal">
+            <c:ClockFace x:Name="Clock" Width="110" Height="110" VerticalAlignment="Center" />
+            <StackPanel Margin="26,0,0,0" VerticalAlignment="Center" MaxWidth="620">
+                <TextBlock x:Name="Headline" FontSize="40" FontWeight="SemiBold" Foreground="#5A4300" />
+                <TextBlock Text="Dags att avsluta och spara!" FontSize="30" Foreground="#5A4300" Margin="0,4,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

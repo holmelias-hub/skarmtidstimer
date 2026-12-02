@@ -1,0 +1,161 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Skarmtidstimer.Core;
+
+namespace Skarmtidstimer.Windows;
+
+public partial class MainWindow : Window
+{
+    private readonly TimerController _timer;
+    private string? _configError;
+
+    internal bool AllowClose { get; set; }
+
+    internal MainWindow(TimerController timer)
+    {
+        _timer = timer;
+        InitializeComponent();
+        TestBanner.Visibility = Units.TestMode ? Visibility.Visible : Visibility.Collapsed;
+        ChooseLabel.Text = $"Välj antal {Units.Plural}";
+        UnitText.Text = Units.Short;
+        Activated += (_, _) => RefreshConfig();
+        IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshConfig(); Refresh(); } };
+        HighlightQuick();
+    }
+
+    private void RefreshConfig()
+    {
+        _configError = ConfigStore.Load().Error;
+        ConfigErrorText.Text = _configError ?? "";
+        ConfigErrorBox.Visibility = _configError is null ? Visibility.Collapsed : Visibility.Visible;
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (!IsVisible) return;
+        var st = _timer.State.Status;
+        Clock.Fraction = _timer.DialFraction;
+        StatusText.Text = _timer.IsExpired ? "Tiden är slut"
+            : st switch
+            {
+                TimerStatus.Running => Units.Remaining(_timer.Remaining),
+                TimerStatus.Paused => "Pausad – " + Units.Remaining(_timer.Remaining),
+                _ => "Ingen timer igång",
+            };
+
+        bool canStart = _configError is null;
+        StartButton.IsEnabled = canStart;
+        StartButton.Content = st == TimerStatus.Idle ? "Starta" : "Ändra tid";
+        PauseButton.IsEnabled = canStart && st != TimerStatus.Idle && !_timer.IsExpired;
+        PauseButton.Content = st == TimerStatus.Paused ? "Fortsätt" : "Pausa";
+        StopButton.IsEnabled = canStart && st != TimerStatus.Idle;
+    }
+
+    // ---- Val av tid ----
+
+    private int? ReadAmount()
+    {
+        if (int.TryParse(AmountBox.Text, out int n) && n >= Units.MinAmount && n <= Units.MaxAmount) return n;
+        MessageBox.Show(this, $"Välj mellan {Units.MinAmount} och {Units.MaxAmount} {Units.Plural}.", "Skärmtidstimer",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+        return null;
+    }
+
+    private void SetAmount(int n)
+    {
+        AmountBox.Text = Math.Clamp(n, Units.MinAmount, Units.MaxAmount).ToString();
+    }
+
+    private void Quick_Click(object sender, RoutedEventArgs e) => SetAmount(int.Parse((string)((Button)sender).Tag));
+    private void Minus_Click(object sender, RoutedEventArgs e) => SetAmount((int.TryParse(AmountBox.Text, out int n) ? n : 30) - 5);
+    private void Plus_Click(object sender, RoutedEventArgs e) => SetAmount((int.TryParse(AmountBox.Text, out int n) ? n : 30) + 5);
+
+    private void AmountBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    private void AmountBox_TextChanged(object sender, TextChangedEventArgs e) => HighlightQuick();
+
+    private void HighlightQuick()
+    {
+        if (QuickGrid is null) return;
+        foreach (Button b in QuickGrid.Children)
+        {
+            bool selected = (string)b.Tag == AmountBox.Text;
+            b.Background = selected ? (Brush)FindResource("RedBrush") : (Brush)FindResource("CardBrush");
+            b.Foreground = selected ? Brushes.White : (Brush)FindResource("TextBrush");
+            b.BorderBrush = selected ? (Brush)FindResource("RedBrush") : (Brush)FindResource("LineBrush");
+        }
+    }
+
+    // ---- Föräldraåtgärder ----
+
+    private bool Ask(string action) => PasswordDialog.Ask(this, action);
+
+    private void Run(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kunde inte spara: " + ex);
+            MessageBox.Show(this,
+                $"Kunde inte spara sluttiden i {AppPaths.StateFile}.\n\n{ex.Message}\n\n" +
+                "Kontrollera att installationen är gjord (installera.ps1) så att filen finns och har rätt behörighet.",
+                "Skärmtidstimer", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        Refresh();
+    }
+
+    private void Start_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshConfig();
+        if (_configError is not null)
+        {
+            MessageBox.Show(this, _configError, "Skärmtidstimer", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        if (ReadAmount() is not int n) return;
+
+        bool idle = _timer.State.Status == TimerStatus.Idle;
+        if (!Ask(idle ? $"Starta timern på {Units.Count(n)}" : $"Ändra tiden till {Units.Count(n)}")) return;
+        Run(() =>
+        {
+            if (idle) _timer.Start(Units.FromAmount(n));
+            else _timer.SetRemaining(Units.FromAmount(n));
+        });
+    }
+
+    private void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_timer.State.Status == TimerStatus.Paused)
+        {
+            if (Ask("Fortsätta timern")) Run(_timer.Resume);
+        }
+        else if (_timer.State.Status == TimerStatus.Running)
+        {
+            if (Ask("Pausa timern")) Run(_timer.Pause);
+        }
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        if (Ask("Stoppa timern")) Run(_timer.Stop);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Stängning döljer bara fönstret; programmet fortsätter räkna i bakgrunden.
+        if (!AllowClose)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+        base.OnClosing(e);
+    }
+}

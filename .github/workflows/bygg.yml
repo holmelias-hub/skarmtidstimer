@@ -1,0 +1,64 @@
+name: Bygg Skärmtidstimer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  bygg:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Bygg release
+        shell: pwsh
+        run: ./bygg.ps1
+
+      - name: Bygg testversion
+        shell: pwsh
+        run: ./bygg.ps1 -Test
+
+      - name: Kontrollera att nödutgången saknas i release
+        shell: pwsh
+        run: |
+          $u = [Text.Encoding]::Unicode
+          function Har($fil) {
+            $b = [IO.File]::ReadAllBytes($fil)
+            $s = $u.GetString($b) + [Text.Encoding]::UTF8.GetString($b)
+            return $s.Contains('Nödutgång') -or $s.Contains('Emergency_Click')
+          }
+          $rel = Get-ChildItem src/obj/Release -Recurse -Filter Skarmtidstimer.dll | Select-Object -First 1
+          $dbg = Get-ChildItem src/obj/Debug -Recurse -Filter Skarmtidstimer.dll | Select-Object -First 1
+          if (-not $rel -or -not $dbg) { throw "Hittar inte de kompilerade filerna." }
+          if (Har $rel.FullName) { throw "Nödutgången finns i release-bygget!" }
+          if (-not (Har $dbg.FullName)) { throw "Kontrollen fungerar inte: nödutgången hittades inte ens i testbygget." }
+          Write-Host "OK: nödutgången finns bara i testbygget."
+
+      - name: Packa installationspaket
+        shell: pwsh
+        run: |
+          $pkg = 'paket/Skarmtidstimer'
+          New-Item -ItemType Directory -Force "$pkg/publicerat/Release", "$pkg/verktyg" | Out-Null
+          Copy-Item publicerat/Release/Skarmtidstimer.exe "$pkg/publicerat/Release/"
+          Copy-Item installera.ps1, avinstallera.ps1, README.md "$pkg/"
+          Copy-Item verktyg/barnkonton.ps1 "$pkg/verktyg/"
+          New-Item -ItemType Directory -Force paket-test | Out-Null
+          Copy-Item publicerat/Test/Skarmtidstimer.exe paket-test/
+          Get-ChildItem -Recurse paket, paket-test | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skarmtidstimer-installation
+          path: paket/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skarmtidstimer-testversion
+          path: paket-test/
+          retention-days: 30
