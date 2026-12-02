@@ -18,6 +18,14 @@ public partial class MainWindow : Window
     {
         _timer = timer;
         InitializeComponent();
+
+        // Anpassa höjden till skärmen så att titelraden och knapparna alltid syns
+        // (innehållet går att skrolla om skärmen är liten).
+        var wa = SystemParameters.WorkArea;
+        double max = Math.Max(300, wa.Height - 24);
+        if (MinHeight > max) MinHeight = max;
+        if (Height > max) Height = max;
+
         TestBanner.Visibility = Units.TestMode ? Visibility.Visible : Visibility.Collapsed;
         ChooseLabel.Text = $"Välj antal {Units.Plural}";
         UnitText.Text = Units.Short;
