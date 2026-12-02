@@ -1,5 +1,11 @@
 ﻿#Requires -RunAsAdministrator
-<# Tar bort Skärmtidstimer. Kör i PowerShell som administratör. #>
+<# Tar bort Skärmtidstimer. Kör i PowerShell som administratör.
+   Utan växlar frågar skriptet. -Tyst svarar nej på allt som inte anges med växlarna nedan. #>
+param(
+    [switch]$Tyst,
+    [switch]$AterstallAktivitetshanteraren,
+    [switch]$TaBortData
+)
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'verktyg\barnkonton.ps1')
 $Visningsnamn = 'Sk' + [char]0x00E4 + 'rmtidstimer'
@@ -22,7 +28,8 @@ foreach ($dir in @([Environment]::GetFolderPath('CommonDesktopDirectory'), [Envi
 }
 Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
 
-$svar = Read-Host "Slå på Aktivitetshanteraren igen för alla vanliga konton? (j/n)"
+$svar = if ($Tyst -or $AterstallAktivitetshanteraren) { if ($AterstallAktivitetshanteraren) { 'j' } else { 'n' } }
+        else { Read-Host "Slå på Aktivitetshanteraren igen för alla vanliga konton? (j/n)" }
 if ($svar -eq 'j') {
     foreach ($u in Get-Barnkandidater) {
         try { if (Set-Aktivitetshanteraren -Konto $u.Name -Avstangd $false) { Write-Host "Aktivitetshanteraren påslagen för '$($u.Name)'." } }
@@ -30,6 +37,7 @@ if ($svar -eq 'j') {
     }
 }
 
-$svar = Read-Host "Ta även bort lösenord och sparad sluttid i $DataDir? (j/n)"
+$svar = if ($Tyst -or $TaBortData) { if ($TaBortData) { 'j' } else { 'n' } }
+        else { Read-Host "Ta även bort lösenord och sparad sluttid i $DataDir? (j/n)" }
 if ($svar -eq 'j') { Remove-Item -Path $DataDir -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host "$Visningsnamn är avinstallerat." -ForegroundColor Green

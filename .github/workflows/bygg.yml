@@ -54,6 +54,23 @@ jobs:
           Copy-Item publicerat/Test/Skarmtidstimer.exe paket-test/
           Get-ChildItem -Recurse paket, paket-test | Select-Object FullName, Length | Format-Table -AutoSize
 
+      - name: Helhetstest på Windows (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./test/windows-test.ps1
+
+      - name: Publicera testresultat
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path testresultat) {
+            Compress-Archive -Path testresultat/* -DestinationPath testresultat.zip -Force
+            gh release create "test-${{ github.run_number }}" testresultat.zip (Get-ChildItem testresultat -File).FullName `
+              --prerelease --latest=false --title "Testresultat, bygge ${{ github.run_number }}" `
+              --notes "Automatiskt helhetstest på Windows (${{ job.status }})."
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: Skarmtidstimer-installation
