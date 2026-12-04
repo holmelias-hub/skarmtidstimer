@@ -1,0 +1,23 @@
+<Window x:Class="Skarmtidstimer.Windows.PairWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Skärmtidstimer – koppla till telefonen" Width="540" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource BgBrush}"
+        Icon="pack://application:,,,/Assets/Skarmtidstimer.ico"
+        FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}">
+    <StackPanel Margin="28">
+        <TextBlock Text="Koppla datorn till telefonen" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock FontSize="15" TextWrapping="Wrap" Margin="0,8,0,16" Foreground="{StaticResource MutedBrush}"
+                   Text="Öppna Skärmtidstimer i telefonen, välj barnet och tryck på ”Koppla en dator”. Skriv in koden som visas." />
+        <TextBlock Text="Kopplingskod" FontSize="16" Margin="0,0,0,6" />
+        <TextBox x:Name="CodeBox" Style="{StaticResource BigTextBox}" Height="54" MaxLength="12" CharacterCasing="Upper" KeyDown="CodeBox_KeyDown" />
+        <TextBlock Text="Datorns namn i appen" FontSize="16" Margin="0,14,0,6" />
+        <TextBox x:Name="NameBox" Style="{StaticResource BigTextBox}" Height="54" MaxLength="60" />
+        <TextBlock x:Name="AccountsText" FontSize="14" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" />
+        <TextBlock x:Name="MessageText" FontSize="15" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource ErrorTextBrush}" />
+        <UniformGrid Columns="2" Margin="0,16,0,0">
+            <Button Style="{StaticResource BigButton}" Content="Avbryt" Margin="0,0,6,0" IsCancel="True" />
+            <Button x:Name="PairButton" Style="{StaticResource PrimaryButton}" Content="Koppla" Margin="6,0,0,0" Click="Pair_Click" />
+        </UniformGrid>
+    </StackPanel>
+</Window>

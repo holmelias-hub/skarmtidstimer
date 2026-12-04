@@ -256,3 +256,38 @@ slutrutan, till exempel för att `config.json` har gått sönder:
 - Sluttiden är en absolut tid. Om datorn sover eller är avstängd räknas tiden ändå ned.
 - Ikonen genereras av `verktyg/skapa_ikon.py` (Python och Pillow) om du vill ändra den.
 - Inget varumärke eller någon logotyp används. Urtavlan är en egen enkel design.
+
+## 10. Styra från telefonen (dagsgräns per barn)
+
+Datorn kan kopplas till telefonappen. Då gäller en **daglig skärmtid** per barn i stället för den manuella timern:
+
+- Du ställer in minuter för vardagar (mån–fre) och helger (lör–sön) per barn i telefonen.
+- Telefonen visar använd och kvarvarande tid idag. Knapparna **+15 / +30 / +60 min** ger extra tid, **Lås nu** låser direkt, och **Lås upp** häver låset.
+- Tiden räknas bara när barnet är inloggat och använder datorn. Den räknas när mus, tangentbord eller handkontroll har använts de senaste 5 minuterna, när ljud spelas (t.ex. YouTube eller SVT Play) eller när ett program körs i helskärm. Den står still när datorn är låst, sover eller inte används.
+- Har barnet flera datorer läggs tiden ihop.
+- Datorn synkar ungefär var 20:e sekund. Utan nät fortsätter den med de senaste reglerna och skickar tiden senare.
+- På datorn fungerar föräldralösenordet som förut. På slutskärmen väljer du +15/+30/+60 min eller "Fritt resten av dagen". I huvudfönstret finns "Ge extra tid", "Pausa räkningen" (t.ex. för skolarbete) och "Lås nu".
+- Dagsgränsen gäller bara de Windows-konton du valde som barnkonton vid installationen. Valde du inga gäller den alla konton utan administratörsrätt. Ditt eget administratörskonto räknas aldrig.
+
+**Delar**
+
+| Del | Fil |
+|---|---|
+| Databas (Supabase) | `supabase/schema.sql`: tabeller, radnivåskydd och funktioner |
+| Telefonappen (PWA) | `app/`: publiceras på GitHub Pages |
+| Datorn | `src/Core/Budget.cs`, `src/Core/DeviceConfig.cs`, `src/Native/ActivityMonitor.cs` |
+
+**Koppla en dator**
+
+1. I telefonen: välj barnet → Inställningar → **Koppla en dator**. En kod visas, t.ex. `K7QF-M2XP`. Den gäller i 15 minuter.
+2. På datorn: kör `installera.cmd` som administratör och skriv in koden när installationen frågar. Du kan också köra `"C:\Program Files\Skarmtidstimer\Skarmtidstimer.exe" --koppla`.
+3. Barnet loggar ut och in igen.
+
+Koppla bort datorn med `Skarmtidstimer.exe --avkoppla` (som administratör), eller ta bort den i telefonen.
+
+**Säkerhet och sätt att kringgå**
+
+- Datorns nyckel ligger i `C:\ProgramData\Skarmtidstimer\enhet.json`. Barnet kan läsa den men inte ändra den. Med nyckeln går det bara att rapportera tid och läsa reglerna för just det barnet. Rapporterad tid kan bara öka, så ett barn som skriver egna nätverksanrop kan inte "ta tillbaka" tid, bara låta bli att rapportera ny. I skyddat läge (tjänst) kan nyckeln skyddas helt.
+- Att dra ur nätet stoppar inte räkningen. Det enda barnet vinner är att ny extra tid från telefonen inte kommer fram.
+- Dagens tid sparas signerad i `usage.json`. En ändrad fil räknas som "tiden slut". Raderas filen återställs tiden från servern vid nästa synk.
+- Tyst video som inte körs i helskärm och där ingen rör musen räknas inte efter 5 minuter.

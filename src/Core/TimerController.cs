@@ -16,6 +16,9 @@ internal sealed class TimerController
 
     public TimerState State { get; private set; } = TimerState.Idle;
 
+    /// <summary>Satt när datorn är kopplad till telefonappen och den inloggade är barnet (dagsgräns).</summary>
+    public BudgetTracker? Budget { get; }
+
     public event Action? Tick;
     public event Action? WarningDue;
 
@@ -23,24 +26,43 @@ internal sealed class TimerController
     {
         _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += (_, _) => OnTimer();
+        try
+        {
+            Budget = BudgetTracker.TryCreate();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Dagsgränsen kunde inte startas: " + ex);
+        }
     }
 
     public void Begin()
     {
-        Reload(force: true);
+        if (Budget is not null) { Budget.Tick(); State = BudgetState(); }
+        else Reload(force: true);
         _prevRemaining = Remaining;
         _timer.Start();
         Tick?.Invoke();
     }
 
-    public TimeSpan Remaining => State.Status switch
+    public TimeSpan Remaining => Budget is not null ? Budget.Remaining : State.Status switch
     {
         TimerStatus.Running => Max0(State.EndUtc - DateTime.UtcNow),
         TimerStatus.Paused => TimeSpan.FromMilliseconds(State.RemainingMs),
         _ => TimeSpan.Zero,
     };
 
-    public bool IsExpired => State.Status == TimerStatus.Running && DateTime.UtcNow >= State.EndUtc;
+    public bool IsExpired => Budget?.Expired ?? (State.Status == TimerStatus.Running && DateTime.UtcNow >= State.EndUtc);
+
+    /// <summary>Dagsgränsen visas som en timer som går (eller är pausad) hela dagen.</summary>
+    private TimerState BudgetState()
+    {
+        var b = Budget!;
+        long total = (long)Math.Min(b.Allowed.TotalMilliseconds, TimeSpan.FromHours(24).TotalMilliseconds);
+        if (b.Data.Paused && !b.Expired)
+            return new TimerState(TimerStatus.Paused, DateTime.MinValue, (long)b.Remaining.TotalMilliseconds, total);
+        return new TimerState(TimerStatus.Running, DateTime.UtcNow + b.Remaining, 0, total);
+    }
 
     /// <summary>Andel av urtavlan (60 enheter) som ska vara röd.</summary>
     public double DialFraction => Math.Clamp(Remaining / Units.FullDial, 0, 1);
@@ -85,7 +107,12 @@ internal sealed class TimerController
 
     private void OnTimer()
     {
-        if (DateTime.UtcNow - _lastPollUtc > TimeSpan.FromSeconds(2))
+        if (Budget is not null)
+        {
+            Budget.Tick();
+            State = BudgetState();
+        }
+        else if (DateTime.UtcNow - _lastPollUtc > TimeSpan.FromSeconds(2))
             Reload(force: false);
 
         var now = Remaining;

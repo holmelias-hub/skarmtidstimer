@@ -6,6 +6,7 @@
       .\installera.ps1                                  # standardläge, frågar vilka konton som är barnens
       .\installera.ps1 -Barnkonton "Alva","Theo"        # anger barnens konton direkt
       .\installera.ps1 -Lage Skyddat                    # byt till skyddat läge senare om det behövs
+      .\installera.ps1 -Kopplingskod ABCD-1234          # koppla till telefonappen direkt
 
   Standard = programmet startar vid inloggning och körs som den inloggade användaren.
   Skyddat  = en Windows-tjänst startar programmet med SYSTEM-behörighet i varje
@@ -19,7 +20,13 @@ param(
     [string[]]$Barnkonton,
 
     # Hoppa över frågan om barnkonton.
-    [switch]$HoppaOverBarnkonton
+    [switch]$HoppaOverBarnkonton,
+
+    # Kod från telefonappen ("Koppla en dator"). Utelämnas = fråga.
+    [string]$Kopplingskod,
+
+    # Hoppa över kopplingen till telefonappen.
+    [switch]$HoppaOverKoppling
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'verktyg\barnkonton.ps1')
@@ -78,12 +85,15 @@ if (-not (Test-Path $cfg)) {
 # 5. Sluttidsfilen (state.json)
 $p = Start-Process -FilePath $Exe -ArgumentList '--init-state' -Wait -PassThru
 if ($p.ExitCode -ne 0) { Write-Warning "Kunde inte skapa state.json (se %TEMP%\Skarmtidstimer.log)." }
-$state = Join-Path $DataDir 'state.json'
-& icacls.exe $state /reset | Out-Null   # ta bort tidigare särskilda rättigheter
-if ($Lage -eq 'Standard') {
-    # Programmet körs som barnet och måste kunna spara sluttiden: läs + skriv, men inte ta bort
-    # eller ändra behörigheter. Filen är signerad, så handgjorda ändringar låser datorn.
-    & icacls.exe $state /grant "${USERS}:(RX,W)" | Out-Null
+foreach ($fil in @('state.json', 'usage.json')) {
+    $sokvag = Join-Path $DataDir $fil
+    if (-not (Test-Path $sokvag)) { continue }
+    & icacls.exe $sokvag /reset | Out-Null   # ta bort tidigare särskilda rättigheter
+    if ($Lage -eq 'Standard') {
+        # Programmet körs som barnet och måste kunna spara sluttiden och dagens tid: läs + skriv,
+        # men inte ta bort eller ändra behörigheter. Filerna är signerade, så handgjorda ändringar låser datorn.
+        & icacls.exe $sokvag /grant "${USERS}:(RX,W)" | Out-Null
+    }
 }
 
 # 6. Automatisk start
@@ -145,6 +155,38 @@ if (-not $HoppaOverBarnkonton) {
         }
         catch {
             Write-Warning "Kunde inte ändra '$konto': $($_.Exception.Message)"
+        }
+    }
+}
+
+# 9. Koppla till telefonappen (dagsgräns per barn, styrs från telefonen)
+$enhet = Join-Path $DataDir 'enhet.json'
+if (-not $HoppaOverKoppling) {
+    if (-not $Kopplingskod) {
+        Write-Host ""
+        if (Test-Path $enhet) {
+            $barn = try { (Get-Content $enhet -Raw | ConvertFrom-Json).childName } catch { '?' }
+            Write-Host "Datorn är redan kopplad till telefonappen ($barn)." -ForegroundColor Cyan
+            $Kopplingskod = Read-Host "Skriv en ny kod för att koppla om, eller tryck Enter för att behålla"
+        }
+        else {
+            Write-Host "Vill du styra skärmtiden från telefonen? Öppna appen, välj barnet och tryck på 'Koppla en dator'." -ForegroundColor Cyan
+            $Kopplingskod = Read-Host "Skriv koden som visas (eller tryck Enter för att hoppa över)"
+        }
+    }
+    if ($Kopplingskod) {
+        $kopplaArgs = @('--koppla', $Kopplingskod.Trim(), '--namn', "`"$env:COMPUTERNAME`"")
+        if ($Barnkonton) { $kopplaArgs += @('--konton', "`"$(($Barnkonton | ForEach-Object { $_ }) -join ',')`"") }
+        $p = Start-Process -FilePath $Exe -ArgumentList $kopplaArgs -Wait -PassThru
+        if ($p.ExitCode -eq 0) {
+            $barn = (Get-Content $enhet -Raw | ConvertFrom-Json).childName
+            Write-Host "Datorn är kopplad till $barn." -ForegroundColor Green
+            if (-not $Barnkonton) { Write-Host "Dagsgränsen gäller alla konton utan administratörsrätt på den här datorn." }
+        }
+        else {
+            Write-Warning "Kopplingen misslyckades. Kontrollera koden och internet, och försök igen med: `"$Exe`" --koppla"
+            $logg = Join-Path $env:TEMP 'Skarmtidstimer.log'
+            if (Test-Path $logg) { Get-Content $logg -Tail 3 | ForEach-Object { Write-Host "  $_" } }
         }
     }
 }

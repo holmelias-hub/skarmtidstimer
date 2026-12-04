@@ -20,8 +20,14 @@ public partial class LockWindow : Window
     internal bool AllowClose { get; set; }
     internal IntPtr Handle => new WindowInteropHelper(this).Handle;
 
-    /// <summary>Anropas när rätt lösenord har angetts (eller nödutgången i testläge).</summary>
-    internal event Action<LockWindow>? UnlockRequested;
+    /// <summary>
+    /// Anropas när rätt lösenord har angetts (eller nödutgången i testläge).
+    /// Andra argumentet: 0 = vanlig upplåsning, &gt;0 = extra tid, -1 = fritt resten av dagen.
+    /// </summary>
+    internal event Action<LockWindow, int>? UnlockRequested;
+
+    /// <summary>Dagsgräns: efter rätt lösenord väljer föräldern hur mycket extra tid barnet får.</summary>
+    internal bool OfferExtraTime { get; set; }
 
     internal LockWindow(bool isPrimary, RECT bounds)
     {
@@ -107,7 +113,8 @@ public partial class LockWindow : Window
         if (result == GateResult.Ok)
         {
             MessageText.Text = "";
-            UnlockRequested?.Invoke(this);
+            if (OfferExtraTime) ShowExtraChoices();
+            else UnlockRequested?.Invoke(this, 0);
             return;
         }
         MessageText.Text = message;
@@ -116,11 +123,50 @@ public partial class LockWindow : Window
         Pw.Focus();
     }
 
+    private void ShowExtraChoices()
+    {
+        _lockoutTimer.Stop();
+        UnlockStack.Children.Clear();
+        UnlockStack.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "Hur mycket extra tid?",
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 3 };
+        foreach (int m in new[] { 15, 30, 60 })
+        {
+            var b = new System.Windows.Controls.Button
+            {
+                Content = $"+{m} {Units.Short}",
+                Style = (Style)FindResource("BigButton"),
+                Margin = new Thickness(4, 0, 4, 0),
+                MinHeight = 60,
+                Name = $"Extra{m}",
+            };
+            int minutes = m;
+            b.Click += (_, _) => UnlockRequested?.Invoke(this, minutes);
+            grid.Children.Add(b);
+        }
+        UnlockStack.Children.Add(grid);
+        var rest = new System.Windows.Controls.Button
+        {
+            Content = "Fritt resten av dagen",
+            Style = (Style)FindResource("PrimaryButton"),
+            Margin = new Thickness(4, 12, 4, 0),
+            Name = "RestOfDay",
+        };
+        rest.Click += (_, _) => UnlockRequested?.Invoke(this, -1);
+        UnlockStack.Children.Add(rest);
+        UnlockStack.Children.Add(MessageText);
+    }
+
 #if TESTLAGE
     private void Emergency_Click(object sender, RoutedEventArgs e)
     {
         Log.Write("Nödutgång använd (testläge).");
-        UnlockRequested?.Invoke(this);
+        UnlockRequested?.Invoke(this, OfferExtraTime ? 15 : 0);
     }
 #endif
 

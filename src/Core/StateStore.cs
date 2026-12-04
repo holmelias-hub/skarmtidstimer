@@ -92,14 +92,24 @@ internal static class StateStore
         dto.Mac = Convert.ToBase64String(ComputeMac(dto));
         byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dto, Json));
 
-        // Skriv på plats (kräver bara skrivrätt till filen, inte till mappen).
-        // FileShare.None gör att andra sessioner väntar i stället för att läsa en halv fil.
+        WriteShared(AppPaths.StateFile, bytes);
+    }
+
+    /// <summary>Nyckel för HMAC-signaturen (inbyggd del + datorns MachineGuid).</summary>
+    internal static byte[] MacKey => Key.Value;
+
+    /// <summary>
+    /// Skriver en delad fil på plats (kräver bara skrivrätt till filen, inte till mappen).
+    /// FileShare.None gör att andra sessioner väntar i stället för att läsa en halv fil.
+    /// </summary>
+    internal static void WriteShared(string path, byte[] bytes)
+    {
         Exception? last = null;
         for (int attempt = 0; attempt < 10; attempt++)
         {
             try
             {
-                using var fs = new FileStream(AppPaths.StateFile, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+                using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
                 fs.SetLength(0);
                 fs.Write(bytes);
                 fs.Flush(true);
@@ -115,7 +125,7 @@ internal static class StateStore
                 Directory.CreateDirectory(AppPaths.DataDir);
             }
         }
-        throw last ?? new IOException("Kunde inte spara state.json");
+        throw last ?? new IOException("Kunde inte spara " + Path.GetFileName(path));
     }
 
     /// <summary>Används av installationen (--init-state): skapar en giltig fil om den saknas eller är trasig.</summary>
@@ -124,6 +134,7 @@ internal static class StateStore
         var (kind, _) = Load();
         if (kind is LoadKind.Missing or LoadKind.Invalid)
             Save(TimerState.Idle);
+        BudgetStore.EnsureInitialized();
     }
 
     private static byte[] ComputeMac(Dto d)

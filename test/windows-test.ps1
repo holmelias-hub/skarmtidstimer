@@ -134,14 +134,73 @@ $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($Losen, $salt,
 $cfg = [ordered]@{ version = 1; algorithm = 'PBKDF2-SHA256'; iterations = 600000; salt = [Convert]::ToBase64String($salt); hash = [Convert]::ToBase64String($kdf.GetBytes(32)) }
 [IO.File]::WriteAllText((Join-Path $DataDir 'config.json'), ($cfg | ConvertTo-Json))
 
+# Låtsasserver i stället för Supabase (samma två funktioner som datorn anropar).
+$MockDir = Join-Path $env:TEMP 'skt-mock'
+New-Item -ItemType Directory -Force -Path $MockDir | Out-Null
+$MockState = Join-Path $MockDir 'tillstand.json'
+$MockLog = Join-Path $MockDir 'anrop.txt'
+function SattMock([int]$minuter = 30, [int]$extra = 0, [bool]$last = $false, [long]$andra = 0, [string]$andrad = '') {
+    $m = [ordered]@{ minuter = $minuter; extra = $extra; last = $last; andra = $andra; andrad = $andrad; mine = 0 }
+    if (Test-Path $MockState) { try { $m.mine = [long](Get-Content $MockState -Raw | ConvertFrom-Json).mine } catch { } }
+    [IO.File]::WriteAllText($MockState, ($m | ConvertTo-Json))
+}
+SattMock
+$mockJob = Start-Job -ArgumentList $MockDir -ScriptBlock {
+    param($dir)
+    $l = New-Object System.Net.HttpListener
+    $l.Prefixes.Add('http://127.0.0.1:8977/')
+    $l.Start()
+    while ($true) {
+        $ctx = $l.GetContext()
+        $body = (New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+        $path = $ctx.Request.Url.AbsolutePath
+        Add-Content -Path (Join-Path $dir 'anrop.txt') -Value "$(Get-Date -Format HH:mm:ss) $path $body apikey=$($ctx.Request.Headers['apikey'])"
+        $req = $body | ConvertFrom-Json
+        $tfil = Join-Path $dir 'tillstand.json'
+        $s = Get-Content $tfil -Raw | ConvertFrom-Json
+        $kod = 200
+        if ($path -like '*/rpc/device_pair') {
+            if ($req.p_code -ne 'TEST-1234') { $kod = 400; $svar = @{ message = 'Koden är fel eller har gått ut' } }
+            else { $svar = @{ device_id = 'dev-1'; token = 'tok-1'; child_name = 'Testbarn' } }
+        }
+        elseif ($path -like '*/rpc/device_sync') {
+            if ($req.p_token -ne 'tok-1') { $kod = 400; $svar = @{ message = 'Datorn är inte kopplad' } }
+            else {
+                $mine = [Math]::Max([long]$s.mine, [long]$req.p_seconds)
+                $s.mine = $mine
+                [IO.File]::WriteAllText($tfil, ($s | ConvertTo-Json))
+                $andrad = $null
+                if ($s.andrad) { $andrad = $s.andrad }
+                $svar = [ordered]@{ child_name = 'Testbarn'; weekday_minutes = $s.minuter; weekend_minutes = $s.minuter; day = $req.p_day
+                    extra_minutes = $s.extra; locked = $s.last; changed_at = $andrad; used_seconds = $mine + [long]$s.andra; my_seconds = $mine; server_time = [DateTime]::UtcNow.ToString('o') }
+            }
+        }
+        else { $kod = 404; $svar = @{ message = 'okänd' } }
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($svar | ConvertTo-Json -Compress))
+        $ctx.Response.StatusCode = $kod
+        $ctx.Response.ContentType = 'application/json; charset=utf-8'
+        $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+        $ctx.Response.Close()
+    }
+}
+$env:SKARMTIDSTIMER_API_URL = 'http://127.0.0.1:8977'
+Start-Sleep -Seconds 3
+Ok ($mockJob.State -eq 'Running') "Låtsasservern för telefonappen körs ($($mockJob.State))"
+
 # =====================================================================
 Info "Installation (Windows PowerShell 5.1, som förälderns admin-PowerShell)"
 $instLogg = Join-Path $Out 'installation.txt'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'installera.ps1') -Barnkonton $Barn *>&1 | Tee-Object -FilePath $instLogg
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'installera.ps1') -Barnkonton $Barn -Kopplingskod TEST-1234 *>&1 | Tee-Object -FilePath $instLogg
 Ok ($LASTEXITCODE -eq 0) "installera.ps1 avslutades utan fel (kod $LASTEXITCODE)"
 $inst = Get-Content $instLogg -Raw
 Ok ($inst -match 'installerat \(Standard\)') "Installationen rapporterar 'installerat (Standard)'"
 Ok ($inst -match "avstängd för '$Barn'") "Aktivitetshanteraren rapporteras avstängd för '$Barn'"
+Ok ($inst -match 'kopplad till Testbarn') "Installationen kopplar datorn till telefonappen med koden"
+$Enhet = Join-Path $DataDir 'enhet.json'
+$Usage = Join-Path $DataDir 'usage.json'
+$en = Get-Content $Enhet -Raw | ConvertFrom-Json
+Ok ($en.childName -eq 'Testbarn' -and $en.token -eq 'tok-1' -and @($en.accounts).Count -eq 1 -and $en.accounts[0] -eq (Get-LocalUser $Barn).SID.Value) "enhet.json gäller barnkontot '$Barn' ($(@($en.accounts) -join ','))"
+Ok ((Get-Content $MockLog -Raw) -match 'device_pair.*TEST-1234.*apikey=sb_publishable_') "Kopplingen skickar koden och den publika nyckeln"
 
 Ok (Test-Path $Exe) "Programmet finns i $Exe"
 Ok (Test-Path (Join-Path $DataDir 'config.json')) "config.json finns"
@@ -176,6 +235,10 @@ $stRatt = UsersRattigheter $State
 Ok ((([int]$cfgRatt) -band $W) -eq 0) "Barnen kan inte ändra config.json ($cfgRatt)"
 Ok ((([int]$stRatt) -band $W) -ne 0) "Barnen kan skriva sluttiden i state.json, som standardläget kräver ($stRatt)"
 Ok ((([int]$stRatt) -band $D) -eq 0) "Barnen kan inte ta bort state.json"
+$usRatt = UsersRattigheter $Usage
+Ok ((([int]$usRatt) -band $W) -ne 0 -and (([int]$usRatt) -band $D) -eq 0) "Barnen kan skriva men inte ta bort usage.json ($usRatt)"
+$enRatt = UsersRattigheter $Enhet
+Ok ((([int]$enRatt) -band $W) -eq 0) "Barnen kan inte ändra enhet.json ($enRatt)"
 $mappRatt = UsersRattigheter $DataDir
 Ok ((([int]$mappRatt) -band $W) -eq 0) "Barnen kan inte skapa filer i datamappen ($mappRatt)"
 
@@ -194,6 +257,7 @@ Remove-Item $AppLog -ErrorAction SilentlyContinue
 $app = StartaApp '--autostart'
 Ok (-not $app.HasExited) "Programmet startar med --autostart och körs"
 Ok (VantaPaLogg 'Startar (--autostart)') "Loggen visar start"
+Ok (VantaPaLogg 'räknas inte som barn' 5) "Förälderns konto räknas inte (dagsgränsen gäller bara barnkontot)"
 Skarmbild 'autostart-ingen-timer'
 
 $n = LoggLangd
@@ -298,6 +362,113 @@ Skriv "$Losen{ENTER}"
 Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Upplåsning fungerar efter manipulation"
 $st = LasState
 Ok ($st.status -eq 'Idle' -and (Mac $st.status $st.endUtc $st.remainingMs $st.totalMs $st.savedUtc) -eq $st.mac) "state.json är giltig igen efter upplåsning"
+
+
+# =====================================================================
+Info "Telefonappen: dagsgräns för barnkontot"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function KlickaId([string]$id, [int]$sek = 15) {
+    $slut = (Get-Date).AddSeconds($sek)
+    $villkor = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+    do {
+        $el = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $villkor)
+        if ($el) { $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $slut)
+    return $false
+}
+function LasUsage { Get-Content $Usage -Raw | ConvertFrom-Json }
+function NuUtc { [DateTime]::UtcNow.ToString('o') }
+
+# I testet räknas testkörningens eget konto som barnet.
+StoppaApp
+$p = Start-Process -FilePath $Exe -ArgumentList '--koppla', 'TEST-1234', '--konton', $env:USERNAME, '--namn', 'TESTDATOR' -Wait -PassThru
+Ok ($p.ExitCode -eq 0) "--koppla med kod fungerar utan fönster (kod $($p.ExitCode))"
+$p = Start-Process -FilePath $Exe -ArgumentList '--koppla', 'FEL-0000' -Wait -PassThru
+Ok ($p.ExitCode -ne 0) "Fel kopplingskod ger felkod ($($p.ExitCode))"
+$en = Get-Content $Enhet -Raw | ConvertFrom-Json
+Ok ($en.token -eq 'tok-1' -and $en.accounts -contains ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)) "En misslyckad koppling förstör inte den befintliga"
+
+# 30 min idag, men 25 min 10 s redan använda på en annan dator -> förvarning direkt vid första synken.
+SattMock -minuter 30 -andra 1510
+$n = LoggLangd
+$app = StartaApp '--autostart'
+Ok (VantaPaLogg 'Dagsgräns aktiv för Testbarn' 10 $n) "Dagsgränsen är aktiv för barnkontot"
+Ok (VantaPaLogg 'rvarning visad' 30 $n) "Förvarning när tid använd på en annan dator gör att 5 minuter återstår"
+Start-Sleep -Milliseconds 800
+Skarmbild 'dagsgrans-forvarning'
+
+SattMock -minuter 30 -andra 0
+Start-Sleep -Seconds 25
+$andra = Start-Process -FilePath $Exe -PassThru; $andra.WaitForExit(10000) | Out-Null
+Start-Sleep -Seconds 2
+Skarmbild 'dagsgrans-huvudfonster'
+$u = LasUsage
+Ok ($u.myMs -gt 5000) "Aktiv tid räknas och sparas i usage.json ($($u.myMs) ms)"
+Ok ($u.lastSyncUtc -ne '' -and $u.childName -eq 'Testbarn') "Synk med servern fungerar (senast $($u.lastSyncUtc))"
+$senaste = (Get-Content $MockLog | Where-Object { $_ -match 'device_sync' } | Select-Object -Last 1)
+Ok ($senaste -match '"p_seconds":([1-9]\d*)') "Datorn rapporterar sina sekunder till servern: $senaste"
+
+Info "Lås nu från telefonen och upplåsning med extra tid vid datorn"
+$n = LoggLangd
+SattMock -minuter 30 -last $true -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Lås nu i telefonen låser datorn"
+Start-Sleep -Seconds 2
+Skarmbild 'dagsgrans-last-fran-telefonen'
+Skriv "$Losen{ENTER}"
+Start-Sleep -Seconds 3
+Skarmbild 'dagsgrans-val-av-extra-tid'
+Ok (KlickaId 'Extra15') "Efter rätt lösenord går det att välja +15 min"
+Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs efter valet"
+$n2 = LoggLangd
+Start-Sleep -Seconds 25
+Ok (-not (AppLogg).Substring($n2).Contains('Slutrutan visas')) "Datorn förblir upplåst trots att telefonens (äldre) lås finns kvar på servern"
+$u = LasUsage
+Ok ($u.localExtraMinutes -ge 15 -and -not $u.localLocked) "Extratiden sparas lokalt ($($u.localExtraMinutes) min)"
+
+Info "Telefonen låser och låser upp"
+$n = LoggLangd
+SattMock -minuter 30 -last $true -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Nytt lås från telefonen låser igen"
+$n = LoggLangd
+SattMock -minuter 30 -extra 30 -last $false -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan st' 35 $n) "Extra tid från telefonen låser upp datorn"
+Skarmbild 'dagsgrans-upplast-fran-telefonen'
+
+Info "Dagens tid slut"
+$n = LoggLangd
+SattMock -minuter 30 -extra 0 -andra 7200 -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Slutrutan visas när dagens tid är slut"
+Start-Sleep -Seconds 2
+Skriv "$Losen{ENTER}"
+Start-Sleep -Seconds 3
+Ok (KlickaId 'RestOfDay') "Fritt resten av dagen går att välja"
+Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs"
+Start-Sleep -Seconds 2
+Skarmbild 'dagsgrans-fritt-resten-av-dagen'
+Ok ((LasUsage).localUnlimited) "Fritt resten av dagen sparas"
+
+Info "Utan nät och med manipulerad usage.json"
+Stop-Job $mockJob
+$n = LoggLangd
+Start-Sleep -Seconds 25
+Ok (VantaPaLogg 'Synk misslyckades' 10 $n) "Utan server loggas felet"
+Ok (-not (AppLogg).Substring($n).Contains('Slutrutan visas')) "Utan server fortsätter datorn med senaste reglerna (ingen låsning)"
+StoppaApp
+[IO.File]::WriteAllText($Usage, '{"day":"2026-01-01","myMs":0,"mac":"AAAA"}')
+$n = LoggLangd
+$app = StartaApp '--autostart'
+Ok (VantaPaLogg 'Slutrutan visas' 10 $n) "En manipulerad usage.json räknas som att tiden är slut"
+Start-Sleep -Seconds 2
+Skriv "$Losen{ENTER}"
+Start-Sleep -Seconds 3
+Ok (KlickaId 'Extra30') "Upplåsning med extra tid efter manipulation"
+Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs"
+Start-Sleep -Seconds 1
+Ok ((LasUsage).localExtraMinutes -ge 30) "usage.json är giltig igen"
+StoppaApp
+Remove-Job $mockJob -Force -ErrorAction SilentlyContinue
+Copy-Item $MockLog (Join-Path $Out 'servernanrop.txt') -ErrorAction SilentlyContinue
 
 StoppaApp
 Copy-Item $AppLog (Join-Path $Out 'programlogg.txt') -ErrorAction SilentlyContinue

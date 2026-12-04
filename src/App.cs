@@ -17,6 +17,10 @@ namespace Skarmtidstimer;
 ///   --session-ui    startad av tjänsten i skyddat läge, i övrigt som --autostart
 ///   --set-password  välj föräldralösenord (kräver administratör i release)
 ///   --init-state    skapa en giltig state.json (används av installationen)
+///   --koppla [KOD] [--konton namn1,namn2] [--namn Datornamn]
+///                   koppla datorn till telefonappen (kräver administratör i release);
+///                   med KOD sker det utan fönster (exitkod 0 = klart)
+///   --avkoppla      ta bort kopplingen till telefonappen
 /// </summary>
 internal sealed class App : Application
 {
@@ -53,6 +57,8 @@ internal sealed class App : Application
 
         if (Has("--set-password")) { RunSetPassword(); return; }
         if (Has("--init-state")) { RunInitState(); return; }
+        if (Has("--koppla")) { RunPair(); return; }
+        if (Has("--avkoppla")) { RunUnpair(); return; }
 
         bool background = Has("--autostart") || Has("--session-ui");
 
@@ -87,6 +93,7 @@ internal sealed class App : Application
         _mini = new MiniTimerWindow();
         _mini.OpenRequested += ShowMain;
         _lock.Unlock = UnlockFromLockScreen;
+        _lock.OfferExtraTime = _timer.Budget is not null;
         _timer.Tick += OnTick;
         _timer.WarningDue += ShowWarning;
 
@@ -128,11 +135,12 @@ internal sealed class App : Application
         _main.Refresh();
     }
 
-    private string? UnlockFromLockScreen()
+    private string? UnlockFromLockScreen(int minutes)
     {
         try
         {
-            _timer?.Stop();
+            if (_timer?.Budget is { } budget) budget.GiveExtra(minutes == 0 ? 15 : minutes);
+            else _timer?.Stop();
             return null;
         }
         catch (Exception ex)
@@ -199,6 +207,72 @@ internal sealed class App : Application
         var w = new SetPasswordWindow();
         bool ok = w.ShowDialog() == true;
         Shutdown(ok ? 0 : 1);
+    }
+
+    private string? ArgAfter(string name)
+    {
+        int i = Array.FindIndex(_args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 1 < _args.Length && !_args[i + 1].StartsWith("--", StringComparison.Ordinal) ? _args[i + 1] : null;
+    }
+
+    private bool EnsureAdmin(string what)
+    {
+#if !TESTLAGE
+        if (!IsAdmin())
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(AppPaths.ExePath, string.Join(' ', _args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)))
+                    { UseShellExecute = true, Verb = "runas" });
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show($"{what} kan bara göras av en administratör.", "Skärmtidstimer",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            return false;
+        }
+#endif
+        return true;
+    }
+
+    private async void RunPair()
+    {
+        if (!EnsureAdmin("Kopplingen")) { Shutdown(1); return; }
+        var accounts = new List<string>();
+        foreach (var name in (ArgAfter("--konton") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var sid = DeviceConfig.ToSid(name);
+            if (sid is null) Log.Write($"Kontot {name} finns inte – hoppas över.");
+            else accounts.Add(sid);
+        }
+
+        string? code = ArgAfter("--koppla");
+        if (code is not null)
+        {
+            string? error = await Pairing.PairAsync(code, ArgAfter("--namn") ?? Environment.MachineName, accounts);
+            if (error is not null) Log.Write("--koppla: " + error);
+            Shutdown(error is null ? 0 : 1);
+            return;
+        }
+        var w = new PairWindow(accounts);
+        Shutdown(w.ShowDialog() == true ? 0 : 1);
+    }
+
+    private void RunUnpair()
+    {
+        if (!EnsureAdmin("Att ta bort kopplingen")) { Shutdown(1); return; }
+        try
+        {
+            if (File.Exists(DeviceConfig.FilePath)) File.Delete(DeviceConfig.FilePath);
+            Log.Write("Kopplingen till telefonappen borttagen.");
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("--avkoppla misslyckades: " + ex);
+            Shutdown(1);
+        }
     }
 
     private void RunInitState()

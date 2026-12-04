@@ -18,8 +18,14 @@ internal sealed class LockScreenManager
 
     public bool IsShown { get; private set; }
 
-    /// <summary>Föräldern har angett rätt lösenord. Returnerar ett felmeddelande om upplåsningen misslyckades.</summary>
-    public Func<string?>? Unlock { get; set; }
+    /// <summary>
+    /// Föräldern har angett rätt lösenord (argument: 0 = lås upp, &gt;0 = extra tid, -1 = resten av dagen).
+    /// Returnerar ett felmeddelande om upplåsningen misslyckades.
+    /// </summary>
+    public Func<int, string?>? Unlock { get; set; }
+
+    /// <summary>Slutrutan erbjuder extra tid i stället för vanlig upplåsning (dagsgräns).</summary>
+    public bool OfferExtraTime { get; set; }
 
     public LockScreenManager()
     {
@@ -88,7 +94,7 @@ internal sealed class LockScreenManager
 
         if (primary is null)
         {
-            primary = new LockWindow(true, primaryMonitor.Bounds);
+            primary = new LockWindow(true, primaryMonitor.Bounds) { OfferExtraTime = OfferExtraTime };
             primary.UnlockRequested += OnUnlockRequested;
             primary.Deactivated += (_, _) => Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Input, Guard);
             _windows.Add(primary);
@@ -150,9 +156,9 @@ internal sealed class LockScreenManager
         return monitors.Select(m => m.Bounds).FirstOrDefault(b => b.Left == r.Left && b.Top == r.Top, r);
     }
 
-    private void OnUnlockRequested(LockWindow w)
+    private void OnUnlockRequested(LockWindow w, int minutes)
     {
-        string? error = Unlock?.Invoke();
+        string? error = Unlock?.Invoke(minutes);
         if (error is not null) w.ShowMessage(error);
     }
 }

@@ -41,7 +41,9 @@ public partial class MiniTimerWindow : Window
     internal void Update(TimerController t)
     {
         Clock.Fraction = t.DialFraction;
-        TimeText.Text = t.State.Status == TimerStatus.Paused ? "Paus" : Units.Compact(t.Remaining);
+        TimeText.Text = t.State.Status == TimerStatus.Paused ? "Paus"
+            : t.Budget?.Data.LocalUnlimited == true && !t.IsExpired ? "Fritt"
+            : Units.Compact(t.Remaining);
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)

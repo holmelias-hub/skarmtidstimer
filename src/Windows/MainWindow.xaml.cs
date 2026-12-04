@@ -27,7 +27,8 @@ public partial class MainWindow : Window
         if (Height > max) Height = max;
 
         TestBanner.Visibility = Units.TestMode ? Visibility.Visible : Visibility.Collapsed;
-        ChooseLabel.Text = $"Välj antal {Units.Plural}";
+        ChooseLabel.Text = _timer.Budget is null ? $"Välj antal {Units.Plural}" : $"Ge extra tid idag ({Units.Plural})";
+        if (_timer.Budget is not null) { AmountBox.Text = "15"; Title = $"Skärmtidstimer – {_timer.Budget.Device.ChildName}"; }
         UnitText.Text = Units.Short;
         Activated += (_, _) => RefreshConfig();
         IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshConfig(); Refresh(); } };
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
     public void Refresh()
     {
         if (!IsVisible) return;
+        if (_timer.Budget is { } budget) { RefreshBudget(budget); return; }
         var st = _timer.State.Status;
         Clock.Fraction = _timer.DialFraction;
         StatusText.Text = _timer.IsExpired ? "Tiden är slut"
@@ -61,6 +63,27 @@ public partial class MainWindow : Window
         PauseButton.IsEnabled = canStart && st != TimerStatus.Idle && !_timer.IsExpired;
         PauseButton.Content = st == TimerStatus.Paused ? "Fortsätt" : "Pausa";
         StopButton.IsEnabled = canStart && st != TimerStatus.Idle;
+    }
+
+    private void RefreshBudget(BudgetTracker b)
+    {
+        Clock.Fraction = _timer.DialFraction;
+        string name = string.IsNullOrEmpty(b.Data.ChildName) ? b.Device.ChildName : b.Data.ChildName;
+        StatusText.Text = b.Tampered ? "Tiden är slut (filen med dagens tid är ändrad)"
+            : b.Data.LocalUnlimited && !b.Expired ? $"{name}: fritt resten av dagen"
+            : b.Expired ? $"{name}: tiden är slut för idag"
+            : b.Data.Paused ? $"{name}: pausad – {Units.Remaining(b.Remaining)} idag"
+            : $"{name}: {Units.Remaining(b.Remaining)} idag";
+        SyncText.Text = b.SyncStatusText();
+        SyncText.Visibility = Visibility.Visible;
+
+        bool ok = _configError is null;
+        StartButton.IsEnabled = ok;
+        StartButton.Content = "Ge extra tid";
+        PauseButton.IsEnabled = ok && !b.Expired;
+        PauseButton.Content = b.Data.Paused ? "Fortsätt räkna" : "Pausa räkningen";
+        StopButton.IsEnabled = ok && !b.Expired;
+        StopButton.Content = "Lås nu";
     }
 
     // ---- Val av tid ----
@@ -130,6 +153,12 @@ public partial class MainWindow : Window
         }
         if (ReadAmount() is not int n) return;
 
+        if (_timer.Budget is { } budget)
+        {
+            if (Ask($"Ge {Units.Count(n)} extra idag")) Run(() => budget.GiveExtra(n));
+            return;
+        }
+
         bool idle = _timer.State.Status == TimerStatus.Idle;
         if (!Ask(idle ? $"Starta timern på {Units.Count(n)}" : $"Ändra tiden till {Units.Count(n)}")) return;
         Run(() =>
@@ -141,6 +170,12 @@ public partial class MainWindow : Window
 
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
+        if (_timer.Budget is { } budget)
+        {
+            bool paused = budget.Data.Paused;
+            if (Ask(paused ? "Fortsätta räkna tiden" : "Pausa räkningen (t.ex. för skolarbete)")) Run(() => budget.SetPaused(!paused));
+            return;
+        }
         if (_timer.State.Status == TimerStatus.Paused)
         {
             if (Ask("Fortsätta timern")) Run(_timer.Resume);
@@ -153,6 +188,11 @@ public partial class MainWindow : Window
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
+        if (_timer.Budget is { } budget)
+        {
+            if (Ask("Låsa datorn nu")) Run(budget.LockNow);
+            return;
+        }
         if (Ask("Stoppa timern")) Run(_timer.Stop);
     }
 

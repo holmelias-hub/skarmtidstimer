@@ -1,0 +1,108 @@
+:root {
+  --bg: #F7F4EF;
+  --kort: #FFFFFF;
+  --text: #2F2F2F;
+  --dampad: #6E6A64;
+  --linje: #E4DED4;
+  --rod: #E0483E;
+  --kant: #4A4A4A;
+  --gron: #3E9B6B;
+  --fel-bg: #FDE7E5;
+  --fel: #8A1F17;
+  --skugga: 0 4px 22px rgba(0, 0, 0, .08);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 17px;
+  line-height: 1.4;
+  padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+  max-width: 560px;
+  margin: 0 auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.topp {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 2px 8px;
+}
+.topp h1 { font-size: 24px; font-weight: 600; margin: 0; }
+
+button {
+  font: inherit; color: inherit; cursor: pointer;
+  border: 1px solid var(--linje); background: var(--kort);
+  border-radius: 999px; padding: 12px 18px; min-height: 48px;
+}
+button:disabled { opacity: .45; cursor: default; }
+button.primar { background: var(--gron); border-color: var(--gron); color: #fff; font-weight: 600; }
+button.rod { background: var(--rod); border-color: var(--rod); color: #fff; font-weight: 600; }
+button.lank { border: 0; background: none; color: var(--dampad); padding: 8px; min-height: 0; text-decoration: underline; }
+button.bred { width: 100%; }
+
+input {
+  font: inherit; width: 100%; padding: 12px 16px; min-height: 50px;
+  border: 1px solid var(--linje); border-radius: 16px; background: #fff; color: var(--text);
+}
+input:focus, button:focus-visible { outline: 3px solid rgba(224, 72, 62, .35); outline-offset: 2px; }
+label { display: block; font-size: 15px; color: var(--dampad); margin: 14px 0 6px; }
+
+.kort {
+  background: var(--kort); border-radius: 26px; box-shadow: var(--skugga);
+  padding: 18px; margin: 14px 0;
+}
+
+.laddar, .tom { color: var(--dampad); text-align: center; margin: 40px 0; }
+
+/* Barnkort */
+.barn-topp { display: flex; gap: 16px; align-items: center; }
+.barn-topp svg { flex: 0 0 auto; width: 104px; height: 104px; }
+.barn-namn { font-size: 22px; font-weight: 600; margin: 0; }
+.kvar { font-size: 26px; font-weight: 600; margin: 2px 0; }
+.kvar.slut { color: var(--rod); }
+.detalj { color: var(--dampad); font-size: 15px; margin: 0; }
+
+.knapprad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.knapprad button { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.knapprad.tva { grid-template-columns: 1fr 1fr; }
+
+.datorer { list-style: none; padding: 0; margin: 12px 0 0; font-size: 15px; color: var(--dampad); }
+.datorer li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.prick { width: 9px; height: 9px; border-radius: 50%; background: var(--linje); flex: 0 0 auto; }
+.prick.pa { background: var(--gron); }
+
+/* Inställningar */
+.stegrad { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; }
+.stegrad .etikett { flex: 1; }
+.steg { display: flex; align-items: center; gap: 8px; }
+.steg button { width: 48px; padding: 0; font-size: 22px; }
+.steg output { min-width: 64px; text-align: center; font-weight: 600; }
+
+.kod {
+  font-size: 40px; font-weight: 700; letter-spacing: 4px; text-align: center;
+  background: var(--bg); border-radius: 18px; padding: 16px; margin: 12px 0; user-select: all;
+}
+
+/* Dialog */
+.dialog {
+  position: fixed; inset: 0; background: rgba(40, 36, 30, .35);
+  display: flex; align-items: flex-end; justify-content: center; z-index: 10;
+}
+.dialog[hidden] { display: none; }
+.dialog-ruta {
+  background: var(--bg); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto;
+  border-radius: 28px 28px 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+}
+.dialog-ruta h2 { margin: 0 0 6px; font-size: 22px; }
+
+.meddelande {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  background: var(--text); color: #fff; padding: 12px 18px; border-radius: 999px; z-index: 20;
+  max-width: calc(100% - 32px); text-align: center; font-size: 15px;
+}
+.fel { background: var(--fel-bg); color: var(--fel); border-radius: 16px; padding: 12px 14px; margin: 12px 0; font-size: 15px; }
+.info { color: var(--dampad); font-size: 15px; }
