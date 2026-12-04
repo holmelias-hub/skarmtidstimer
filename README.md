@@ -1,5 +1,7 @@
 # Skärmtidstimer
 
+> **Obs! Repot är offentligt.** Lägg aldrig in lösenord, privata nycklar eller personuppgifter här. Se CLAUDE.md.
+
 Ett Windows-program som visar hur mycket skärmtid som är kvar med en stor röd
 sektor på en vit urtavla. När tiden är slut låses datorn tills en förälder
 skriver in lösenordet.
