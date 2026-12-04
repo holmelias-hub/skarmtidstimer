@@ -15,6 +15,7 @@ public partial class LockWindow : Window
     private readonly DispatcherTimer _lockoutTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private RECT _bounds;
     private bool _busy;
+    private System.Windows.Controls.Button? _firstChoice;
 
     internal bool IsPrimary { get; }
     internal bool AllowClose { get; set; }
@@ -56,7 +57,12 @@ public partial class LockWindow : Window
         }
 #endif
         _lockoutTimer.Tick += (_, _) => UpdateLockout();
-        Activated += (_, _) => { if (IsPrimary) { Pw.Focus(); Keyboard.Focus(Pw); } };
+        Activated += (_, _) =>
+        {
+            if (!IsPrimary) return;
+            if (_firstChoice is not null) { _firstChoice.Focus(); Keyboard.Focus(_firstChoice); }
+            else { Pw.Focus(); Keyboard.Focus(Pw); }
+        };
         Loaded += (_, _) => { Place(_bounds); if (IsPrimary) { UpdateLockout(); _lockoutTimer.Start(); } };
         Closed += (_, _) => _lockoutTimer.Stop();
     }
@@ -148,6 +154,7 @@ public partial class LockWindow : Window
             int minutes = m;
             b.Click += (_, _) => UnlockRequested?.Invoke(this, minutes);
             grid.Children.Add(b);
+            _firstChoice ??= b;
         }
         UnlockStack.Children.Add(grid);
         var rest = new System.Windows.Controls.Button
@@ -160,6 +167,13 @@ public partial class LockWindow : Window
         rest.Click += (_, _) => UnlockRequested?.Invoke(this, -1);
         UnlockStack.Children.Add(rest);
         UnlockStack.Children.Add(MessageText);
+        // Fokus på +15 så att föräldern kan välja med tangentbordet (Tab, mellanslag).
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (_firstChoice is null) return;
+            _firstChoice.Focus();
+            Keyboard.Focus(_firstChoice);
+        });
     }
 
 #if TESTLAGE

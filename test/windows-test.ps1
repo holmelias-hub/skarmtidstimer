@@ -418,8 +418,9 @@ Skarmbild 'dagsgrans-last-fran-telefonen'
 Skriv "$Losen{ENTER}"
 Start-Sleep -Seconds 3
 Skarmbild 'dagsgrans-val-av-extra-tid'
-Ok (KlickaId 'Extra15') "Efter rätt lösenord går det att välja +15 min"
-Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs efter valet"
+Skriv ' '   # fokus står på +15
+Ok (VantaPaLogg 'Förälder: 15 extra' 20 $n) "Efter rätt lösenord går det att välja +15 min med tangentbordet"
+Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs efter valet"
 $n2 = LoggLangd
 Start-Sleep -Seconds 25
 Ok (-not (AppLogg).Substring($n2).Contains('Slutrutan visas')) "Datorn förblir upplåst trots att telefonens (äldre) lås finns kvar på servern"
@@ -442,8 +443,9 @@ Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Slutrutan visas när dagens tid är sl
 Start-Sleep -Seconds 2
 Skriv "$Losen{ENTER}"
 Start-Sleep -Seconds 3
-Ok (KlickaId 'RestOfDay') "Fritt resten av dagen går att välja"
-Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs"
+Skriv '{TAB}{TAB}{TAB} '   # +15 → +30 → +60 → Fritt resten av dagen
+Ok (VantaPaLogg 'fritt resten av dagen' 20 $n) "Fritt resten av dagen går att välja"
+Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
 Start-Sleep -Seconds 2
 Skarmbild 'dagsgrans-fritt-resten-av-dagen'
 Ok ((LasUsage).localUnlimited) "Fritt resten av dagen sparas"
@@ -462,8 +464,9 @@ Ok (VantaPaLogg 'Slutrutan visas' 10 $n) "En manipulerad usage.json räknas som 
 Start-Sleep -Seconds 2
 Skriv "$Losen{ENTER}"
 Start-Sleep -Seconds 3
-Ok (KlickaId 'Extra30') "Upplåsning med extra tid efter manipulation"
-Ok (VantaPaLogg 'Slutrutan st' 10 $n) "Slutrutan stängs"
+Skriv '{TAB} '   # +30
+Ok (VantaPaLogg 'Förälder: 30 extra' 20 $n) "Upplåsning med extra tid efter manipulation"
+Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
 Start-Sleep -Seconds 1
 Ok ((LasUsage).localExtraMinutes -ge 30) "usage.json är giltig igen"
 StoppaApp
