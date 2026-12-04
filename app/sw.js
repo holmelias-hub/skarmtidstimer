@@ -1,5 +1,5 @@
 // Gör att appen startar snabbt och kan läggas på hemskärmen. Data hämtas alltid färskt från servern.
-const CACHE = 'skarmtid-v1';
+const CACHE = 'skarmtid-v2';
 const FILER = ['./', 'index.html', 'stil.css', 'app.js', 'vendor/supabase-2.119.0.js', 'manifest.webmanifest',
   'ikoner/ikon-192.png', 'ikoner/ikon-512.png', 'ikoner/apple-touch-icon.png'];
 

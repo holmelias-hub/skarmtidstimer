@@ -7,6 +7,7 @@ const SUPABASE_KEY = 'sb_publishable_qLlyKIGKJU44VHrD9BaOWA_TeRd7Lpp';
 const UPPDATERA_MS = 15000;
 const ONLINE_GRANS_MS = 90000;
 
+window.appStartad = true;
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
@@ -112,15 +113,29 @@ async function hamta() {
   data = { barn: b.data, datorer: d.data, anvandning: u.data, andringar: o.data };
 }
 
+let harData = false;
 async function uppdatera(tyst = true) {
   if (!session) return;
   try {
     await hamta();
+    harData = true;
     visaLista();
   } catch (e) {
-    if (!tyst) visaMeddelande(felText(e));
     console.warn(e);
+    if (!harData) visaFel(e);          // inget att visa än – visa felet i stället för "Laddar …"
+    else if (!tyst) visaMeddelande(felText(e));
   }
+}
+
+function visaFel(e) {
+  vy.innerHTML = `
+    <section class="kort">
+      <h2 style="margin-top:0">Något gick fel</h2>
+      <div class="fel">${esc(felText(e))}</div>
+      <p class="info">Kontrollera internet och försök igen. Står det något om behörighet (permission) behöver databasskriptet köras igen.</p>
+      <button class="primar bred" id="igen">Försök igen</button>
+    </section>`;
+  $('#igen').addEventListener('click', () => { vy.innerHTML = '<p class="laddar">Laddar …</p>'; uppdatera(false); });
 }
 
 async function rpc(namn, args, klart) {
@@ -373,7 +388,7 @@ db.auth.onAuthStateChange((handelse, ny) => {
   session = ny;
   if (handelse === 'PASSWORD_RECOVERY') { setTimeout(dialogNyttLosenord, 0); }
   if (session) { vy.innerHTML = '<p class="laddar">Laddar …</p>'; setTimeout(() => uppdatera(false), 0); }
-  else { data = { barn: [], datorer: [], anvandning: [], andringar: [] }; visaInloggning(); }
+  else { data = { barn: [], datorer: [], anvandning: [], andringar: [] }; harData = false; visaInloggning(); }
 });
 
 function dialogNyttLosenord() {

@@ -95,6 +95,13 @@ drop policy if exists overrides_read on public.day_overrides;
 create policy overrides_read on public.day_overrides for select to authenticated
   using (exists (select 1 from public.children c where c.id = child_id and c.owner = auth.uid()));
 
+-- Uttryckliga rättigheter för inloggade föräldrar (nyare Supabase-projekt ger inga automatiskt).
+-- Radnivåskyddet ovan avgör sedan vilka rader var och en ser.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.children to authenticated;
+grant select, delete on public.devices to authenticated;
+grant select on public.daily_usage, public.day_overrides to authenticated;
+
 -- Kopplingskoder läses aldrig direkt (ingen policy = ingen åtkomst).
 -- Inloggade får inte skapa enheter, användning eller ändringar direkt – bara via funktionerna.
 revoke insert on public.devices, public.daily_usage, public.day_overrides, public.pairing_codes from authenticated;

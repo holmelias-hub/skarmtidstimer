@@ -31,6 +31,14 @@
 
   <div id="meddelande" class="meddelande" hidden></div>
 
+  <script>
+    // Visas bara om appen inte kunnat starta alls (t.ex. en mycket gammal webbläsare).
+    setTimeout(function () {
+      var v = document.getElementById('vy');
+      if (v && v.textContent.indexOf('Laddar') >= 0 && !window.appStartad)
+        v.innerHTML = '<section class="kort"><h2>Appen kunde inte starta</h2><p class="info">Prova att uppdatera sidan. Fungerar det inte: uppdatera telefonens operativsystem eller öppna sidan i Safari/Chrome.</p></section>';
+    }, 10000);
+  </script>
   <script src="vendor/supabase-2.119.0.js"></script>
   <script src="app.js"></script>
 </body>
