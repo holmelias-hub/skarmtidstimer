@@ -26,6 +26,9 @@ internal static class Units
     /// <summary>Förvarning när 5 enheter återstår.</summary>
     public static TimeSpan WarningAt => One * 5;
 
+    /// <summary>Sista varningen (ljud och blinkande mini-timer) 30 sekunder före slut, 2 s i testläget.</summary>
+    public static TimeSpan FinalWarningAt => TimeSpan.FromSeconds(TestMode ? 2 : 30);
+
     public const int MinAmount = 1;
     public const int MaxAmount = 240;
 

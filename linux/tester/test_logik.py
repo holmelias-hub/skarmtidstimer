@@ -152,6 +152,23 @@ class TestTid(unittest.TestCase):
         self.assertEqual((n["weekday_minutes"], n["my_ms"], n["local_extra_minutes"], n["child_name"]), (40, 0, 0, "Alva"))
 
 
+# ---------------------------------------------------------------- ljudsignalen
+
+
+class TestBrum(unittest.TestCase):
+    def test_giltig_kort_wav(self):
+        import wave
+        with wave.open(io.BytesIO(g.brum_wav()), "rb") as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth()), (1, 2))
+            langd = w.getnframes() / w.getframerate()
+            ramar = w.readframes(w.getnframes())
+        self.assertAlmostEqual(langd, 0.6, delta=0.01)
+        prov = [int.from_bytes(ramar[i:i + 2], "little", signed=True) for i in range(0, len(ramar), 2)]
+        self.assertGreater(max(prov), 8000)  # hörbar
+        self.assertLess(max(abs(x) for x in prov), 32767)  # inte överstyrd
+        self.assertLess(abs(prov[0]) + abs(prov[-1]), 2000)  # mjuk början och slut, inget klick
+
+
 # ---------------------------------------------------------------- tjänsten
 
 
@@ -301,8 +318,16 @@ class TestTjanst(unittest.TestCase):
         self.vanta_synk()
         self.ticka(5)
         self.assertIn("5 minuter kvar", self.lasare.aviseringar)
-        self.ticka(g.VARNING_S + 2)
+        self.assertEqual(self.t.skriv_status()["varning_nr"], 1)
+        self.assertEqual(self.t.skriv_status()["sista_varning_nr"], 0)
+        self.ticka(g.VARNING_S - g.SISTA_VARNING_S - 5)
+        self.assertNotIn("30 sekunder kvar", self.lasare.aviseringar)
+        self.ticka(5)
+        self.assertIn("30 sekunder kvar", self.lasare.aviseringar)
+        self.assertEqual(self.t.skriv_status()["sista_varning_nr"], 1)
+        self.ticka(g.SISTA_VARNING_S + 2)
         self.assertTrue(self.t.skriv_status()["slut"])
+        self.assertEqual(self.lasare.aviseringar.count("30 sekunder kvar"), 1)
         self.assertIn("Nu är tiden slut", self.lasare.aviseringar)
         n = self.lasare.upprätthallen
         self.ticka(6)
@@ -314,6 +339,12 @@ class TestTjanst(unittest.TestCase):
         self.vanta_synk()
         self.ticka(4 * g.ENHET_S + 2)
         self.assertNotIn("5 minuter kvar", self.lasare.aviseringar)
+        self.assertIn("30 sekunder kvar", self.lasare.aviseringar)
+
+    def test_ingen_varning_med_fritt(self):
+        self.t.data["local_unlimited"] = True
+        self.ticka(5)
+        self.assertEqual(self.lasare.aviseringar, [])
 
     def test_las_fran_telefonen(self):
         FalskServer.svar.update(locked=True, changed=g.nu_utc())

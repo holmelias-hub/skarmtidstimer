@@ -276,6 +276,15 @@ Skarmbild 'mini-timer-5-min-kvar'
 Ok (VantaPaLogg 'rvarning visad' 15 $n) "Förvarningen visas när 5 minuter återstår"
 Start-Sleep -Milliseconds 800
 Skarmbild 'forvarning'
+Ok (VantaPaLogg 'Ljudsignal' 5 $n) "Förvarningen ger en ljudsignal"
+
+# 30 sekunder kvar -> ljudsignal och blinkande mini-timer.
+$n = LoggLangd
+SkrivState 'Running' ([DateTime]::UtcNow.AddSeconds(33)) 0 600000
+Ok (VantaPaLogg 'Sista varningen' 15 $n) "Sista varningen kommer när 30 sekunder återstår"
+Ok (VantaPaLogg 'Ljudsignal' 5 $n) "Sista varningen ger en ljudsignal"
+Start-Sleep -Milliseconds 200
+Skarmbild 'mini-timer-blinkar'
 
 # Kort timer (5 min totalt) -> ingen förvarning.
 $n = LoggLangd

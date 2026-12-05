@@ -96,6 +96,7 @@ internal sealed class App : Application
         _lock.OfferExtraTime = _timer.Budget is not null;
         _timer.Tick += OnTick;
         _timer.WarningDue += ShowWarning;
+        _timer.FinalWarningDue += ShowFinalWarning;
 
         SingleInstance.StartServer(() => Dispatcher.BeginInvoke(ShowMain));
         _timer.Begin();
@@ -158,6 +159,16 @@ internal sealed class App : Application
         _warning.Closed += (_, _) => _warning = null;
         _warning.Show();
         Log.Write("Förvarning visad.");
+        Buzzer.Play();
+        _mini?.Blink(TimeSpan.FromSeconds(10));
+    }
+
+    private void ShowFinalWarning()
+    {
+        if (_timer is null || _lock.IsShown) return;
+        Log.Write("Sista varningen: 30 sekunder kvar.");
+        Buzzer.Play();
+        _mini?.Blink(_timer.Remaining);
     }
 
     private void ShowMain()

@@ -6,7 +6,7 @@
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         ShowActivated="False" WindowStartupLocation="Manual" FontFamily="Segoe UI"
         ToolTip="Dra för att flytta. Dubbelklicka för att öppna Skärmtidstimer.">
-    <Border Margin="8" Background="#F2FFFFFF" CornerRadius="26" BorderBrush="#22000000" BorderThickness="1" Effect="{StaticResource SoftShadow}">
+    <Border x:Name="Card" Margin="8" Background="#F2FFFFFF" CornerRadius="26" BorderBrush="#22000000" BorderThickness="1" Effect="{StaticResource SoftShadow}">
         <StackPanel Margin="10,10,10,6">
             <c:ClockFace x:Name="Clock" Width="112" Height="112" HorizontalAlignment="Center" />
             <TextBlock x:Name="TimeText" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,0"

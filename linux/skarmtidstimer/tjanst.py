@@ -264,6 +264,7 @@ class Tjanst:
         self.synkfel = None
         self.ej_kopplad = False
         self.varning_nr = 0
+        self.sista_varning_nr = 0
         self._forra_kvar = g.kvar_s(self.data)
         self._forra_tick = klocka()
         self._nasta_synk = 0.0
@@ -345,6 +346,11 @@ class Tjanst:
                 self.varning_nr += 1
                 logg("Förvarning: 5 minuter kvar.")
                 aviseringar.append(("5 minuter kvar", "Dags att avsluta och spara!"))
+            if (self._forra_kvar > g.SISTA_VARNING_S >= kvar > 0 and g.tillatet_s(self.data) > g.SISTA_VARNING_S
+                    and not self.data["local_unlimited"]):
+                self.sista_varning_nr += 1
+                logg("Sista varningen: 30 sekunder kvar.")
+                aviseringar.append(("30 sekunder kvar", "Spara nu – datorn låses snart."))
             self._forra_kvar = kvar
 
             if kvar <= 0:
@@ -430,6 +436,7 @@ class Tjanst:
             "fritt": d["local_unlimited"],
             "raknar": self.raknar,
             "varning_nr": self.varning_nr,
+            "sista_varning_nr": self.sista_varning_nr,
             "senaste_synk": d["last_sync_utc"],
             "synkfel": self.synkfel,
             "ej_kopplad": self.ej_kopplad,

@@ -6,7 +6,8 @@ Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn st
 - Tiden räknas när barnet är inloggat och använder datorn (tangentbord, mus, handkontroll)
   eller när ljud spelas upp (t.ex. YouTube eller SVT Play). Låst skärm, viloläge och 5 minuter
   utan aktivitet räknas inte.
-- Fem minuter före slutet visas en förvarning. När tiden är slut låses skärmen och barnets
+- Fem minuter före slutet visas en förvarning med en kort brummande ljudsignal och mini-timern
+  blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut. När tiden är slut låses skärmen och barnets
   lösenord fungerar inte längre förrän föräldern ger mer tid.
 - Vid den låsta skärmen kan föräldern skriva **föräldralösenordet** i lösenordsrutan. Då får
   barnet 15 minuter extra. Mer tid ges från telefonen eller föräldrafönstret.

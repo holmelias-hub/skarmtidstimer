@@ -22,7 +22,7 @@ skriver in lösenordet.
 | Urtavlan | `src/Controls/ClockFace.cs` | Vit tavla, 60 minutstreck och en röd sektor som krymper medurs mot kl. 12. Hela varvet är 60 minuter. |
 | Huvudfönster | `src/Windows/MainWindow.xaml` | För föräldern: snabbval 15/30/45/60, egen tid, Starta/Ändra tid, Pausa/Fortsätt och Stoppa. Allt kräver lösenord. |
 | Mini-timer | `src/Windows/MiniTimerWindow.xaml` | Liten flytande urtavla som alltid ligger överst. Den går att flytta men inte stänga. |
-| Förvarning | `src/Windows/WarningWindow.xaml` | ”5 minuter kvar – dags att avsluta och spara!” visas i 10 sekunder. Den visas inte om timern ställdes på 5 minuter eller kortare. |
+| Förvarning | `src/Windows/WarningWindow.xaml` | ”5 minuter kvar – dags att avsluta och spara!” visas i 10 sekunder med en kort brummande ljudsignal, och mini-timern blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut. Förvarningen visas inte om timern ställdes på 5 minuter eller kortare. |
 | Slutrutan | `src/Windows/LockWindow.xaml`, `LockScreenManager.cs` | Täcker alla skärmar och ligger alltid överst. Den minimerar först det aktiva programmet, tar tillbaka fokus direkt, anpassar sig när skärmar kopplas in eller upplösningen ändras, och har lösenord med väntetid. |
 | Tangentbord | `src/Native/KeyboardBlocker.cs` | `WH_KEYBOARD_LL` blockerar Alt+Tab, Alt+F4, Alt+Esc, Alt+Mellanslag, Windows-tangenten, Ctrl+Esc och Ctrl+Shift+Esc. Den är bara aktiv medan slutrutan visas. |
 | Lösenord | `src/Core/Config.cs`, `PasswordGate.cs` | PBKDF2-SHA256 (600 000 iterationer, slumpat salt) i `config.json`. Efter 3 fel kommer en väntetid på 30 s, som sedan fördubblas upp till max 5 min. |

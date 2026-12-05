@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Skarmtidstimer.Core;
 using Skarmtidstimer.Native;
@@ -12,6 +13,10 @@ namespace Skarmtidstimer.Windows;
 public partial class MiniTimerWindow : Window
 {
     private readonly DispatcherTimer _topmost = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _blink = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private DateTime _blinkUntilUtc;
+    private bool _blinkOn;
+    private Brush? _normalCard;
     private bool _positioned;
 
     internal bool AllowClose { get; set; }
@@ -21,6 +26,8 @@ public partial class MiniTimerWindow : Window
     {
         InitializeComponent();
         MouseLeftButtonDown += OnMouseDown;
+        _normalCard = Card.Background;
+        _blink.Tick += (_, _) => BlinkStep();
         _topmost.Tick += (_, _) => WindowHelper.KeepTopmost(new WindowInteropHelper(this).Handle);
         IsVisibleChanged += (_, _) =>
         {
@@ -44,6 +51,32 @@ public partial class MiniTimerWindow : Window
         TimeText.Text = t.State.Status == TimerStatus.Paused ? "Paus"
             : t.Budget?.Data.LocalUnlimited == true && !t.IsExpired ? "Fritt"
             : Units.Compact(t.Remaining);
+    }
+
+    /// <summary>Växlar mellan rött och vitt under angiven tid (förvarningarna).</summary>
+    internal void Blink(TimeSpan duration)
+    {
+        if (duration < TimeSpan.FromSeconds(1)) duration = TimeSpan.FromSeconds(1);
+        _blinkUntilUtc = DateTime.UtcNow + duration;
+        if (_blink.IsEnabled) return;
+        _blinkOn = false;
+        _blink.Start();
+        BlinkStep();
+    }
+
+    private void BlinkStep()
+    {
+        if (DateTime.UtcNow >= _blinkUntilUtc)
+        {
+            _blink.Stop();
+            _blinkOn = false;
+        }
+        else
+        {
+            _blinkOn = !_blinkOn;
+        }
+        Card.Background = _blinkOn ? (Brush)FindResource("RedBrush") : _normalCard;
+        TimeText.Foreground = _blinkOn ? Brushes.White : (Brush)FindResource("TextBrush");
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)

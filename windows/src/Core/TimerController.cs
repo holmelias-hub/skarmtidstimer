@@ -21,6 +21,7 @@ internal sealed class TimerController
 
     public event Action? Tick;
     public event Action? WarningDue;
+    public event Action? FinalWarningDue;
 
     public TimerController()
     {
@@ -123,6 +124,14 @@ internal sealed class TimerController
             && now > TimeSpan.Zero)
         {
             WarningDue?.Invoke();
+        }
+        if (State.Status == TimerStatus.Running
+            && State.TotalMs > Units.FinalWarningAt.TotalMilliseconds
+            && _prevRemaining > Units.FinalWarningAt
+            && now <= Units.FinalWarningAt
+            && now > TimeSpan.Zero)
+        {
+            FinalWarningDue?.Invoke();
         }
         _prevRemaining = now;
         Tick?.Invoke();

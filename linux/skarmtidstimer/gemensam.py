@@ -3,6 +3,9 @@
 Samma regler som Windows-versionen (windows/src/Core/Budget.cs) och telefonappen (app/app.js).
 """
 import base64
+import io
+import math
+import wave
 import datetime as dt
 import grp
 import hashlib
@@ -36,6 +39,7 @@ TESTLAGE = testlage.TESTLAGE
 ENHET_S = 1 if TESTLAGE else 60
 ENHET_KORT = "s" if TESTLAGE else "min"
 VARNING_S = 5 * ENHET_S
+SISTA_VARNING_S = 2 if TESTLAGE else 30
 INAKTIV_GRANS_S = 30 if TESTLAGE else 5 * 60
 SYNK_S = 20
 
@@ -250,6 +254,29 @@ def text_kvar(sekunder):
         m = int(-(-sekunder // 60))
         return f"{m // 60} h {m % 60} min" if m >= 120 else f"{m} min"
     return f"0:{int(-(-sekunder // 1)):02d}"
+
+
+# ---------------------------------------------------------------- ljudsignalen
+
+
+def brum_wav(sekunder=0.6, frekvens=150.0, takt=22050):
+    """Kort brummande signal som WAV: mjukt klippt sinus som pulserar 30 gånger i sekunden."""
+    ut = io.BytesIO()
+    n = int(sekunder * takt)
+    ramp = int(0.02 * takt)
+    data = bytearray()
+    for i in range(n):
+        t = i / takt
+        ton = math.tanh(3 * math.sin(2 * math.pi * frekvens * t)) / math.tanh(3)
+        puls = 0.65 + 0.35 * math.sin(2 * math.pi * 30 * t)
+        kant = min(1.0, i / ramp, (n - 1 - i) / ramp)
+        data += int(0.45 * 32767 * ton * puls * kant).to_bytes(2, "little", signed=True)
+    with wave.open(ut, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(takt)
+        w.writeframes(bytes(data))
+    return ut.getvalue()
 
 
 # ---------------------------------------------------------------- kontakt med tjänsten (Unix-socket)

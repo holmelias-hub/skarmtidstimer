@@ -6,8 +6,11 @@ så att stänga eller döda ett fönster ändrar ingenting.
 import getpass
 import math
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
+import time
 
 import gi
 
@@ -35,6 +38,8 @@ window.skt { background-color: #F7F4EF; color: #2F2F2F; }
 .skt button label { text-shadow: none; }
 .skt button.vald label, .skt button.primar label, .skt button.rod label { color: #FFFFFF; }
 .skt .fel { color: #8A1F17; }
+window.skt.blink { background-color: #E0483E; }
+window.skt.blink label { color: #FFFFFF; }
 .skt .varning { font-size: 26pt; font-weight: 600; }
 """
 
@@ -114,6 +119,23 @@ def andel(status):
 # ---------------------------------------------------------------- mini-timern
 
 
+def spela_brum():
+    """Spelar den korta brumsignalen i barnets ljud (PipeWire/PulseAudio, annars ALSA)."""
+    try:
+        mapp = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+        fil = os.path.join(mapp, "skarmtidstimer-brum.wav")
+        if not os.path.exists(fil):
+            with open(fil, "wb") as f:
+                f.write(g.brum_wav())
+        for prog in (["paplay", fil], ["pw-play", fil], ["aplay", "-q", fil]):
+            if shutil.which(prog[0]):
+                subprocess.Popen(prog, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def minitimer():
     anvandare = getpass.getuser()
     if not g.ar_barn(anvandare):
@@ -155,7 +177,25 @@ def minitimer():
         a = geo.get_workarea()
         w.move(a.x + a.width - 150 - 12, a.y + a.height - 175 - 12)
 
-    tillstand = {"varning": None, "slut": False, "stor": None}
+    tillstand = {"varning": None, "sista": None, "slut": False, "stor": None, "blink_till": 0.0}
+
+    def blinka(sekunder):
+        """Mini-timern växlar mellan rött och vitt i angiven tid."""
+        borjar = tillstand["blink_till"] <= time.monotonic()
+        tillstand["blink_till"] = time.monotonic() + sekunder
+        if not borjar:
+            return
+        ctx = w.get_style_context()
+
+        def steg():
+            if time.monotonic() >= tillstand["blink_till"]:
+                ctx.remove_class("blink")
+                return False
+            (ctx.remove_class if ctx.has_class("blink") else ctx.add_class)("blink")
+            return True
+
+        steg()
+        GLib.timeout_add(350, steg)
 
     def stort_meddelande(rubrik, sek):
         if tillstand["stor"]:
@@ -192,7 +232,16 @@ def minitimer():
             tillstand["varning"] = s["varning_nr"]
         elif s["varning_nr"] != tillstand["varning"]:
             tillstand["varning"] = s["varning_nr"]
+            spela_brum()
+            blinka(10)
             stort_meddelande("5 minuter kvar – dags att avsluta och spara!", 10)
+        sista = s.get("sista_varning_nr", 0)
+        if tillstand["sista"] is None:
+            tillstand["sista"] = sista
+        elif sista != tillstand["sista"]:
+            tillstand["sista"] = sista
+            spela_brum()
+            blinka(max(1, s["kvar_s"]))
         if s["slut"] and not tillstand["slut"]:
             stort_meddelande("Nu är tiden slut", 8)
         tillstand["slut"] = s["slut"]
