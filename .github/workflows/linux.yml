@@ -22,7 +22,7 @@ jobs:
         run: python3 -m unittest discover -s tester -v
 
       - name: Kontrollera syntaxen för alla moduler
-        run: python3 -m py_compile skarmtidstimer/*.py paket/bin/* tester/*.py && sh -n paket/debian/postinst paket/debian/prerm paket/debian/postrm paket/bin/uppdatera bygg-deb.sh installera.sh tester/integration.sh tester/uppdatering.sh
+        run: python3 -m py_compile skarmtidstimer/*.py paket/bin/skarmtidstimer paket/bin/skarmtidstimerd paket/bin/pam-hjalp tester/*.py && sh -n paket/debian/postinst paket/debian/prerm paket/debian/postrm paket/bin/uppdatera bygg-deb.sh installera.sh tester/integration.sh tester/uppdatering.sh
 
       - name: Bygg paketen
         run: |
