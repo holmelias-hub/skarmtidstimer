@@ -1,0 +1,73 @@
+name: Publicera webbsidan
+
+# GitHub Pages: telefonappen, Linux-paketförrådet (apt/) och installationsskriptet linux.sh.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'linux/installera.sh', 'linux/paket/apt/**', '.github/workflows/webbsidan.yml']
+  workflow_run:
+    workflows: ['Linux Mint-paket']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicera:
+    # GitHub Pages kräver ett offentligt repo på gratiskontot.
+    if: ${{ !github.event.repository.private && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Telefonappen och installationsskriptet
+        run: |
+          mkdir -p sida/apt
+          cp -r app/. sida/
+          cp linux/installera.sh sida/linux.sh
+          cp linux/paket/apt/skarmtidstimer.gpg linux/paket/apt/skarmtidstimer.sources sida/apt/
+
+      - name: Linux-paketförrådet (de tre senaste versionerna, signerat)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APT_GPG_NYCKEL: ${{ secrets.APT_GPG_NYCKEL }}
+        run: |
+          if [ -z "$APT_GPG_NYCKEL" ]; then
+            echo "::warning::APT_GPG_NYCKEL saknas – paketförrådet publiceras inte, Linux-datorerna uppdateras inte automatiskt."
+            exit 0
+          fi
+          taggar=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq '[.[] | select(.tag_name | startswith("linux-"))][0:3][].tag_name')
+          for t in $taggar; do
+            gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'skarmtidstimer_*_all.deb' -D sida/apt
+          done
+          cd sida/apt
+          ls -l
+          apt-ftparchive packages . > Packages
+          gzip -k9 Packages
+          apt-ftparchive -o APT::FTPArchive::Release::Origin=Skarmtidstimer \
+            -o APT::FTPArchive::Release::Label=Skarmtidstimer release . > Release
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$APT_GPG_NYCKEL" | gpg --batch --import
+          gpg --batch --yes --clearsign -o InRelease Release
+          gpg --batch --yes -abs -o Release.gpg Release
+          gpg --batch --verify InRelease
+          rm -rf "$GNUPGHOME"
+
+      # Pages slås på en gång för hand: Settings → Pages → Source: GitHub Actions.
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sida
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,6 @@
+# Skärmtidstimers paketförråd (GitHub Pages). Nya versioner installeras automatiskt av
+# skarmtidstimer-uppdatering.timer och syns även i Uppdateringshanteraren.
+Types: deb
+URIs: https://holmelias-hub.github.io/skarmtidstimer/apt/
+Suites: ./
+Signed-By: /usr/share/keyrings/skarmtidstimer.gpg

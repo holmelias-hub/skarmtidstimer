@@ -7,8 +7,9 @@ Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn st
   eller när ljud spelas upp (t.ex. YouTube eller SVT Play). Låst skärm, viloläge och 5 minuter
   utan aktivitet räknas inte.
 - Fem minuter före slutet visas en förvarning med en kort brummande ljudsignal och mini-timern
-  blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut. När tiden är slut låses skärmen och barnets
-  lösenord fungerar inte längre förrän föräldern ger mer tid.
+  blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut.
+- När tiden är slut låses skärmen och barnets lösenord fungerar inte längre förrän föräldern ger
+  mer tid.
 - Vid den låsta skärmen kan föräldern skriva **föräldralösenordet** i lösenordsrutan. Då får
   barnet 15 minuter extra. Mer tid ges från telefonen eller föräldrafönstret.
 - Utan internet fortsätter datorn med de senaste reglerna och synkar när nätet kommer tillbaka.
@@ -18,19 +19,35 @@ Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn st
 
 Logga in på **ditt eget** konto (administratör), inte barnets.
 
-1. Ladda ner `skarmtidstimer_X.Y.Z_all.deb` (utan `TESTLAGE` i namnet) från
-   [Releases](https://github.com/holmelias-hub/skarmtidstimer/releases).
-2. Öppna en terminal i mappen Hämtningar och kör:
+1. Öppna en terminal (Ctrl+Alt+T) och kör:
 
    ```sh
-   sudo apt install ./skarmtidstimer_*_all.deb
-   sudo skarmtidstimer --set-password            # välj föräldralösenord
-   sudo skarmtidstimer --koppla                  # skriv koden från telefonappen
-   sudo skarmtidstimer --lagg-till-barn KONTO    # barnets användarnamn, t.ex. sixten
+   wget -qO- https://holmelias-hub.github.io/skarmtidstimer/linux.sh | sudo sh
    ```
 
-   Koden får du i telefonappen: välj barnet → Inställningar → **Koppla en dator**.
-3. Barnet loggar ut och in igen. Mini-timern syns då uppe i hörnet.
+   Det lägger till Skärmtidstimers paketförråd, installerar programmet och startar en guide som
+   frågar efter föräldralösenord, koden från telefonappen (barnet → Inställningar → **Koppla en
+   dator**) och vilket konto som är barnets. Guiden kan köras igen: `sudo skarmtidstimer --installera`.
+2. Barnet loggar ut och in igen. Mini-timern syns då nere i hörnet.
+
+Det går också att ladda ner `skarmtidstimer_X.Y.Z_all.deb` (utan `TESTLAGE` i namnet) från
+[Releases](https://github.com/holmelias-hub/skarmtidstimer/releases), installera med
+`sudo apt install ./skarmtidstimer_*_all.deb` och sedan köra `sudo skarmtidstimer --installera`.
+Paketförrådet läggs då till automatiskt.
+
+## Uppdateringar
+
+Nya versioner installeras automatiskt: `skarmtidstimer-uppdatering.timer` söker varje dag och
+15 minuter efter start. Paketförrådet är signerat (GPG-nyckeln i GitHub-secreten `APT_GPG_NYCKEL`),
+och apt installerar bara paket med rätt signatur. Efter en uppdatering kontrolleras att tjänsten
+fungerar; gör den inte det går datorn tillbaka till den förra versionen. Nya versioner syns också i
+Uppdateringshanteraren.
+
+```sh
+sudo skarmtidstimer --uppdatera                  # sök och installera nu
+journalctl -u skarmtidstimer-uppdatering         # vad som hänt
+sudo systemctl disable --now skarmtidstimer-uppdatering.timer   # stäng av
+```
 
 Kontrollera med `skarmtidstimer --status`.
 

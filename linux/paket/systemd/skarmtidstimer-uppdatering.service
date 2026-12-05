@@ -1,0 +1,9 @@
+[Unit]
+Description=Skärmtidstimer – hämtar nya versioner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/skarmtidstimer/uppdatera
+Nice=10

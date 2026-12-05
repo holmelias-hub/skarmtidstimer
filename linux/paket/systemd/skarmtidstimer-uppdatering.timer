@@ -1,0 +1,11 @@
+[Unit]
+Description=Skärmtidstimer – sök efter nya versioner varje dag
+
+[Timer]
+OnBootSec=15min
+OnCalendar=*-*-* 12:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

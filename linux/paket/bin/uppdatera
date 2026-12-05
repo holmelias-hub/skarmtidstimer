@@ -1,0 +1,67 @@
+#!/bin/sh
+# Hämtar nya versioner av Skärmtidstimer från paketförrådet på GitHub Pages.
+# Körs av skarmtidstimer-uppdatering.timer (root), dagligen och en stund efter start.
+# Paketförrådet är signerat; apt installerar bara paket med rätt signatur.
+# Fungerar den nya versionen inte går skriptet tillbaka till den förra.
+set -u
+KALLOR="${SKARMTIDSTIMER_APT_KALLOR:-/usr/share/skarmtidstimer/apt}"
+export DEBIAN_FRONTEND=noninteractive
+BARA_VART="-o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=$KALLOR -o APT::Get::List-Cleanup=0"
+VANTA="-o DPkg::Lock::Timeout=600"
+INST="-q -y $VANTA -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef"
+
+fore="$(dpkg-query -W -f='${Version}' skarmtidstimer 2>/dev/null)" || { echo "Skärmtidstimer är inte installerat."; exit 1; }
+
+# shellcheck disable=SC2086
+if ! apt-get $BARA_VART $VANTA -q update >/dev/null; then
+    echo "Kunde inte hämta paketlistan (inget nät?). Försöker igen nästa gång."
+    exit 1
+fi
+# shellcheck disable=SC2086
+ny="$(apt-cache $BARA_VART policy skarmtidstimer | awk '/Candidate:/ {print $2}')"
+if [ -z "$ny" ] || [ "$ny" = "(none)" ] || dpkg --compare-versions "$ny" le "$fore"; then
+    echo "Senaste versionen ($fore) är installerad."
+    exit 0
+fi
+
+frisk() {
+    /usr/lib/skarmtidstimer/skarmtidstimerd --kontroll >/dev/null 2>&1 || return 1
+    if [ -d /run/systemd/system ]; then
+        sleep 10
+        systemctl is-active -q skarmtidstimer.service || return 1
+    fi
+    return 0
+}
+
+# Paketet hämtas ur det signerade förrådet (apt kontrollerar signatur och kontrollsumma) och
+# installeras som fil, med alla vanliga källor så att eventuella nya beroenden kan hämtas.
+D="$(mktemp -d)"
+chmod 755 "$D"
+chown _apt "$D" 2>/dev/null || true
+trap 'rm -rf "$D"' EXIT
+hamta() {
+    rm -f "$D"/skarmtidstimer_*.deb
+    # shellcheck disable=SC2086
+    (cd "$D" && apt-get $BARA_VART -q download "skarmtidstimer=$1" >/dev/null 2>&1) || return 1
+    ls "$D"/skarmtidstimer_*.deb 2>/dev/null | head -n 1
+}
+
+echo "Uppdaterar från $fore till $ny …"
+deb="$(hamta "$ny")" || { echo "Kunde inte hämta $ny."; exit 1; }
+# shellcheck disable=SC2086
+if ! apt-get $INST install "$deb"; then
+    echo "Installationen av $ny misslyckades."
+    exit 1
+fi
+if frisk; then
+    echo "Uppdaterad från $fore till $ny."
+    exit 0
+fi
+echo "Den nya versionen ($ny) fungerar inte – går tillbaka till $fore."
+# shellcheck disable=SC2086
+if gammal="$(hamta "$fore")" && apt-get $INST --allow-downgrades install "$gammal" && frisk; then
+    echo "Tillbaka på $fore."
+else
+    echo "Kunde inte gå tillbaka till $fore. Kontrollera med: systemctl status skarmtidstimer"
+fi
+exit 1

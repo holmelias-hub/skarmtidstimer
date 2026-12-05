@@ -22,7 +22,7 @@ jobs:
         run: python3 -m unittest discover -s tester -v
 
       - name: Kontrollera syntaxen för alla moduler
-        run: python3 -m py_compile skarmtidstimer/*.py paket/bin/* tester/*.py && sh -n paket/debian/postinst paket/debian/prerm paket/debian/postrm bygg-deb.sh tester/integration.sh
+        run: python3 -m py_compile skarmtidstimer/*.py paket/bin/* tester/*.py && sh -n paket/debian/postinst paket/debian/prerm paket/debian/postrm paket/bin/uppdatera bygg-deb.sh installera.sh tester/integration.sh tester/uppdatering.sh
 
       - name: Bygg paketen
         run: |
@@ -42,6 +42,9 @@ jobs:
       - name: Installera och prova inloggningen (PAM)
         run: sudo sh tester/integration.sh "$(ls dist/skarmtidstimer_*_all.deb)"
 
+      - name: Automatiska uppdateringar (lokalt signerat förråd, återgång, fel signatur)
+        run: sudo sh tester/uppdatering.sh
+
       - name: Tjänstens logg
         if: always()
         run: sudo journalctl -u skarmtidstimer --no-pager | tail -50 || true
@@ -54,4 +57,4 @@ jobs:
           gh release create "linux-${{ github.run_number }}" dist/*.deb \
             --latest=false \
             --title "Linux Mint 1.0.${{ github.run_number }}" \
-            --notes "skarmtidstimer_…_all.deb: installera på barnets dator med sudo apt install ./filen.deb (se linux/README.md). skarmtidstimer-TESTLAGE_…: testläget (sekunder i stället för minuter), bara för en virtuell maskin."
+            --notes "Installera: wget -qO- https://holmelias-hub.github.io/skarmtidstimer/linux.sh | sudo sh (se linux/README.md). Datorer som redan har programmet uppdateras automatiskt. skarmtidstimer_…_all.deb: samma paket för sudo apt install ./filen.deb. skarmtidstimer-TESTLAGE_…: testläget (sekunder i stället för minuter), bara för en virtuell maskin."

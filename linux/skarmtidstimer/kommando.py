@@ -1,6 +1,8 @@
 """Kommandot skarmtidstimer.
 
   skarmtidstimer                         föräldrafönstret (ge extra tid, pausa, lås nu)
+  sudo skarmtidstimer --installera       guide: lösenord, kod från telefonen och barnens konton
+  sudo skarmtidstimer --uppdatera        hämta en ny version nu (sker annars automatiskt varje dag)
   sudo skarmtidstimer --set-password     välj föräldralösenord
   sudo skarmtidstimer --koppla [KOD]     koppla datorn till telefonappen
   sudo skarmtidstimer --avkoppla         ta bort kopplingen
@@ -46,7 +48,7 @@ def set_password():
     return 0
 
 
-def koppla(kod):
+def koppla(kod, tips=True):
     krav_root()
     from .tjanst import ApiFel, anropa
 
@@ -76,7 +78,7 @@ def koppla(kod):
     print(f"Klart! Datorn är kopplad till {r['child_name']}.")
     starta_om_tjansten()
     barn = [m for m in grp.getgrnam(g.GRUPP).gr_mem] if finns_grupp() else []
-    if not barn:
+    if tips and not barn:
         print("Lägg till barnets konto: sudo skarmtidstimer --lagg-till-barn NAMN")
     return 0
 
@@ -141,6 +143,73 @@ def starta_om_tjansten():
     subprocess.run(["systemctl", "restart", "skarmtidstimer.service"], capture_output=True)
 
 
+def kandidater():
+    """Vanliga personkonton (uid 1000+ med inloggningsskal) utan administratörsrätt."""
+    ut = []
+    for p in sorted(pwd.getpwall(), key=lambda p: p.pw_uid):
+        if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(("nologin", "false")) and not ar_admin(p.pw_name):
+            ut.append(p.pw_name)
+    return ut
+
+
+def installera():
+    """Guide efter installationen. Kan köras igen för att ändra något."""
+    krav_root()
+    print("Skärmtidstimer – inställningar\n")
+
+    print("1. Föräldralösenord")
+    if g.las_config()[0] is None:
+        set_password()
+    else:
+        print("   Finns redan. (Byt med: sudo skarmtidstimer --set-password)")
+
+    print("\n2. Koppla till telefonappen")
+    try:
+        enhet = g.las_json(g.ENHET)
+    except (OSError, ValueError):
+        enhet = None
+    if enhet:
+        print(f"   Datorn är kopplad till {enhet.get('child_name', '?')}.")
+        kod = input("   Skriv en ny kod för att koppla om, eller tryck Enter för att behålla: ").strip()
+    else:
+        print("   Öppna appen i telefonen, välj barnet → Inställningar → Koppla en dator.")
+        kod = input("   Skriv koden som visas (Enter = hoppa över): ").strip()
+    if kod:
+        koppla(kod, tips=False)
+
+    print("\n3. Barnens konton")
+    namn = kandidater()
+    if not namn:
+        print("   Hittade inga vanliga konton utan administratörsrätt. Skapa barnets konto först")
+        print("   (Meny → Användare och grupper) och kör sedan: sudo skarmtidstimer --installera")
+    else:
+        for i, n in enumerate(namn, 1):
+            print(f"   {i}) {n}{'   (barn nu)' if g.ar_barn(n) else ''}")
+        svar = input("   Skriv numren för barnens konton, t.ex. 1 eller 1,2 (Enter = behåll som det är): ").strip()
+        if svar:
+            valda = set()
+            for bit in svar.replace(",", " ").split():
+                if bit.isdigit() and 1 <= int(bit) <= len(namn):
+                    valda.add(namn[int(bit) - 1])
+                else:
+                    print(f"   Hoppar över ogiltigt val: {bit}")
+            for n in namn:
+                if n in valda and not g.ar_barn(n):
+                    lagg_till_barn(n)
+                elif n not in valda and g.ar_barn(n):
+                    ta_bort_barn(n)
+
+    print("\nKlart. Så här ser det ut nu:")
+    status()
+    print("\nBarn som är inloggade behöver logga ut och in igen. Nya versioner installeras automatiskt varje dag.")
+    return 0
+
+
+def uppdatera():
+    krav_root()
+    return subprocess.run(["/usr/lib/skarmtidstimer/uppdatera"]).returncode
+
+
 def status():
     s = g.las_status()
     if not s:
@@ -164,6 +233,10 @@ def main(argv):
         return foraldrafonster()
     a = argv[0]
     arg = argv[1] if len(argv) > 1 else ""
+    if a == "--installera":
+        return installera()
+    if a == "--uppdatera":
+        return uppdatera()
     if a == "--set-password":
         return set_password()
     if a == "--koppla":

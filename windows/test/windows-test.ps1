@@ -192,6 +192,13 @@ Info "Installation med Skarmtidstimer-Setup.exe (kör installera.ps1 i Windows P
 $instLogg = Join-Path $Out 'installation.txt'
 $Setup = Join-Path $Root 'paket\Skarmtidstimer-Setup.exe'
 Ok (Test-Path $Setup) "Skarmtidstimer-Setup.exe finns"
+# Guiden (utan --tyst): fönstret visas och hittar barnkontot. Stängs utan att installera.
+$guide = Start-Process -FilePath $Setup -PassThru
+Start-Sleep -Seconds 12
+Skarmbild 'installationsguiden'
+Ok (-not $guide.HasExited) "Installationsguiden öppnas"
+Stop-Process -Id $guide.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
 $sp = Start-Process -FilePath $Setup -ArgumentList '--tyst', '--barn', $Barn, '--kod', 'TEST-1234' -Wait -PassThru
 Copy-Item (Join-Path $env:TEMP 'Skarmtidstimer-installation.log') $instLogg -ErrorAction SilentlyContinue
 Ok ($sp.ExitCode -eq 0) "Skarmtidstimer-Setup.exe --tyst avslutades utan fel (kod $($sp.ExitCode))"

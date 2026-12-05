@@ -527,7 +527,17 @@ def starta_socket(tjanst):
     return server
 
 
-def main():
+def kontroll():
+    """Hälsokontroll efter en uppdatering: alla delar går att läsa in."""
+    from . import kommando, pamhjalp  # noqa: F401
+    g.brum_wav(0.01)
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--kontroll" in argv:
+        return kontroll()
     tjanst = Tjanst()
     logg(f"Skärmtidstimer startar. Kopplad: {tjanst.aktiv}, testläge: {g.TESTLAGE}.")
     _, fel = g.las_config()

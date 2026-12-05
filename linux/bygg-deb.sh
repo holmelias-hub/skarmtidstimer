@@ -39,6 +39,16 @@ TESTTEXT=""
  TESTLÄGE: tiden räknas i sekunder och en låsning hävs efter 2 minuter."
 sed -e "s/@VERSION@/$VERSION/" paket/debian/control | awk -v t="$TESTTEXT" '{gsub(/@TESTLAGE@/, t); print}' > "$B/DEBIAN/control"
 echo "/etc/xdg/autostart/skarmtidstimer-mini.desktop" > "$B/DEBIAN/conffiles"
+if [ "$TEST" = 0 ]; then
+    # Automatiska uppdateringar från paketförrådet på GitHub Pages (inte i testpaketet).
+    install -d "$B/usr/share/keyrings" "$B/usr/share/skarmtidstimer/apt" "$B/etc/apt/sources.list.d"
+    install -m 644 paket/apt/skarmtidstimer.gpg "$B/usr/share/keyrings/"
+    install -m 644 paket/apt/skarmtidstimer.sources "$B/usr/share/skarmtidstimer/apt/"
+    install -m 644 paket/apt/skarmtidstimer.sources "$B/etc/apt/sources.list.d/"
+    install -m 755 paket/bin/uppdatera "$B/usr/lib/skarmtidstimer/"
+    install -m 644 paket/systemd/skarmtidstimer-uppdatering.service paket/systemd/skarmtidstimer-uppdatering.timer "$B/lib/systemd/system/"
+    echo "/etc/apt/sources.list.d/skarmtidstimer.sources" >> "$B/DEBIAN/conffiles"
+fi
 find "$B" -name __pycache__ -prune -exec rm -rf {} +
 mkdir -p dist
 dpkg-deb --root-owner-group --build "$B" "dist/$NAMN.deb" >/dev/null

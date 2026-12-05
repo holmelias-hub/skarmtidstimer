@@ -175,7 +175,26 @@ tiden gått ut. Har du en virtuell maskin är det ännu tryggare.
 
 ## 6. Installera
 
-1. Bygg release-versionen (`.\bygg.ps1`).
+**Enklast:** ladda ner `Skarmtidstimer-Setup.exe` från den
+[senaste releasen](https://github.com/holmelias-hub/skarmtidstimer/releases/latest) och dubbelklicka på den
+från ditt administratörskonto. Guiden frågar vilka konton som är barnens och efter koden från telefonappen,
+och öppnar fönstret för föräldralösenordet om inget finns ännu. Samma fil uppdaterar en befintlig
+installation och behåller lösenord, koppling och inställningar. Windows SmartScreen kan varna för att filen
+är okänd: välj **Mer information → Kör ändå**.
+
+**Automatiska uppdateringar:** installationen lägger in den schemalagda aktiviteten
+`Skarmtidstimer-uppdatering` (körs som SYSTEM varje dag kl. 12 och 10 minuter efter start). Den hämtar
+`uppdatering-windows.json` från den senaste releasen och installerar bara en version som är signerad
+av bygget på GitHub (ECDSA-nyckeln i GitHub-secreten `UPPDATERING_NYCKEL`) och vars SHA-256 stämmer.
+Den nya filen provstartas först; fungerar den inte behålls den gamla. Den nya versionen används från
+nästa inloggning eller omstart. Loggen finns i `C:\ProgramData\Skarmtidstimer\uppdatering.log`.
+Stäng av med `.\installera.ps1 -IngaUppdateringar`.
+
+**Avinstallera:** Inställningar → Appar → Skärmtidstimer → Avinstallera.
+
+### Installera med PowerShell (som förut)
+
+1. Bygg release-versionen (`.\bygg.ps1`) eller packa upp `Skarmtidstimer-installation.zip`.
 2. Öppna **PowerShell som administratör** i mappen `Skarmtidstimer`.
 3. Kör `.\installera.ps1`. Om Windows säger att skript inte får köras: högerklicka i stället på
    **installera.cmd** och välj **Kör som administratör**. Den startar samma skript utan att
@@ -197,7 +216,7 @@ spärren och autostarten gäller.
 **Byta lösenord:** kör `"C:\Program Files\Skarmtidstimer\Skarmtidstimer.exe" --set-password`.
 Om du inte redan är administratör frågar Windows efter ditt admin-lösenord (UAC).
 
-**Avinstallera:** `.\avinstallera.ps1` som administratör.
+**Avinstallera:** `.\avinstallera.ps1` som administratör, eller via Inställningar → Appar.
 
 ---
 
