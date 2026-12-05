@@ -3,6 +3,7 @@ name: Bygg Skärmtidstimer
 on:
   push:
     branches: [main]
+    paths: ['windows/**', '.github/workflows/bygg.yml']
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,9 @@ permissions:
 jobs:
   bygg:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
     steps:
       - uses: actions/checkout@v4
 
@@ -74,13 +78,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Skarmtidstimer-installation
-          path: paket/
+          path: windows/paket/
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
           name: Skarmtidstimer-testversion
-          path: paket-test/
+          path: windows/paket-test/
           retention-days: 30
 
       - name: Publicera som release

@@ -1,6 +1,6 @@
 """Gemensamma delar: sökvägar, föräldralösenord, dagsgränsens regler och kontakt med tjänsten.
 
-Samma regler som Windows-versionen (src/Core/Budget.cs) och telefonappen (app/app.js).
+Samma regler som Windows-versionen (windows/src/Core/Budget.cs) och telefonappen (app/app.js).
 """
 import base64
 import datetime as dt
