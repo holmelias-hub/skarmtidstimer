@@ -1,0 +1,1 @@
+"""Skärmtidstimer för Linux Mint."""

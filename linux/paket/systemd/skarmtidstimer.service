@@ -1,0 +1,20 @@
+[Unit]
+Description=Skärmtidstimer – dagsgräns för barnens konton
+After=systemd-logind.service
+# Startar före inloggningsskärmen så att PAM-hjälparen alltid har någon att fråga.
+Before=display-manager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/skarmtidstimer/skarmtidstimerd
+Restart=always
+RestartSec=2
+RuntimeDirectory=skarmtidstimer
+RuntimeDirectoryMode=0755
+StateDirectory=skarmtidstimer
+StateDirectoryMode=0700
+ConfigurationDirectory=skarmtidstimer
+ConfigurationDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

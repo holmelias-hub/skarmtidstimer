@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    getent group skarmtid >/dev/null || groupadd --system skarmtid
+    install -d -m 0700 -o root -g root /etc/skarmtidstimer /var/lib/skarmtidstimer
+    [ -f /etc/skarmtidstimer/config.json ] && chmod 0600 /etc/skarmtidstimer/config.json
+    [ -f /etc/skarmtidstimer/enhet.json ] && chmod 0600 /etc/skarmtidstimer/enhet.json
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable skarmtidstimer.service >/dev/null 2>&1 || true
+    systemctl restart skarmtidstimer.service >/dev/null 2>&1 || true
+    # Tjänsten körs först – sedan PAM-regeln. Regeln gäller bara konton i gruppen skarmtid.
+    pam-auth-update --package
+    echo ""
+    echo "Skärmtidstimer är installerat. Nästa steg:"
+    [ -f /etc/skarmtidstimer/config.json ] || echo "  1. sudo skarmtidstimer --set-password          (välj föräldralösenord)"
+    [ -f /etc/skarmtidstimer/enhet.json ] || echo "  2. sudo skarmtidstimer --koppla                (koden från telefonappen)"
+    [ -n "$(getent group skarmtid | cut -d: -f4)" ] || echo "  3. sudo skarmtidstimer --lagg-till-barn NAMN   (barnets konto)"
+    echo "  Barnet loggar sedan ut och in igen."
+fi
+exit 0

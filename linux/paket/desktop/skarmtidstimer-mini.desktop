@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Skärmtidstimer (mini-timer)
+Comment=Visar hur mycket skärmtid som är kvar idag
+Exec=skarmtidstimer --mini
+Icon=skarmtidstimer
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

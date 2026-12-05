@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+    # Ta bort PAM-regeln först, så att ingen någonsin kan bli utelåst av ett halvt avinstallerat paket.
+    pam-auth-update --package --remove skarmtidstimer
+    systemctl disable --now skarmtidstimer.service >/dev/null 2>&1 || true
+fi
+exit 0

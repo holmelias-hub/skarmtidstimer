@@ -1,0 +1,57 @@
+name: Linux Mint-paket
+
+on:
+  push:
+    branches: [main]
+    paths: ['linux/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04  # samma grund som Linux Mint 22
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enhetstester
+        run: python3 -m unittest discover -s tester -v
+
+      - name: Kontrollera syntaxen för alla moduler
+        run: python3 -m py_compile skarmtidstimer/*.py paket/bin/* tester/*.py && sh -n paket/debian/postinst paket/debian/prerm paket/debian/postrm bygg-deb.sh tester/integration.sh
+
+      - name: Bygg paketen
+        run: |
+          V="1.0.${{ github.run_number }}"
+          ./bygg-deb.sh "$V"
+          ./bygg-deb.sh --test "$V"
+          ls -l dist
+
+      - name: Kontrollera att testläget saknas i release
+        run: |
+          rel=$(ls dist/skarmtidstimer_*_all.deb)
+          tst=$(ls dist/skarmtidstimer-TESTLAGE_*_all.deb)
+          dpkg-deb --fsys-tarfile "$rel" | tar -xO ./usr/lib/skarmtidstimer/skarmtidstimer/testlage.py | grep -qx 'TESTLAGE = False'
+          dpkg-deb --fsys-tarfile "$tst" | tar -xO ./usr/lib/skarmtidstimer/skarmtidstimer/testlage.py | grep -qx 'TESTLAGE = True'
+          echo "OK: testläget finns bara i testpaketet."
+
+      - name: Installera och prova inloggningen (PAM)
+        run: sudo sh tester/integration.sh "$(ls dist/skarmtidstimer_*_all.deb)"
+
+      - name: Tjänstens logg
+        if: always()
+        run: sudo journalctl -u skarmtidstimer --no-pager | tail -50 || true
+
+      - name: Publicera som release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "linux-${{ github.run_number }}" dist/*.deb \
+            --latest=false \
+            --title "Linux Mint 1.0.${{ github.run_number }}" \
+            --notes "skarmtidstimer_…_all.deb: installera på barnets dator med sudo apt install ./filen.deb (se linux/README.md). skarmtidstimer-TESTLAGE_…: testläget (sekunder i stället för minuter), bara för en virtuell maskin."

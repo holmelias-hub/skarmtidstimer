@@ -4,3 +4,6 @@ publicerat/
 *.user
 .vs/
 __pycache__/
+__pycache__/
+linux/dist/
+!linux/paket/bin/

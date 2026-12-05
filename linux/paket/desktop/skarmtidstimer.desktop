@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Skärmtidstimer
+Comment=Se och ändra barnets skärmtid idag
+Exec=skarmtidstimer
+Icon=skarmtidstimer
+Terminal=false
+Categories=Utility;
+StartupWMClass=skarmtidstimer

@@ -6,6 +6,9 @@ Ett Windows-program som visar hur mycket skärmtid som är kvar med en stor röd
 sektor på en vit urtavla. När tiden är slut låses datorn tills en förälder
 skriver in lösenordet.
 
+**Linux Mint:** en motsvarande version som styrs från samma telefonapp finns i
+[`linux/`](linux/README.md).
+
 ![Ikon](verktyg/ikon-forhandsvisning.png)
 
 ---
