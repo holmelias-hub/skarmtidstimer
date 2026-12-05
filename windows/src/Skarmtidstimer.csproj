@@ -37,6 +37,13 @@
     <Resource Include="Assets\Skarmtidstimer.ico" />
   </ItemGroup>
 
+  <!-- Installationsskripten byggs in i exe-filen, så att Skarmtidstimer-Setup.exe räcker för att installera. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\installera.ps1" LogicalName="installera.ps1" />
+    <EmbeddedResource Include="..\avinstallera.ps1" LogicalName="avinstallera.ps1" />
+    <EmbeddedResource Include="..\verktyg\barnkonton.ps1" LogicalName="barnkonton.ps1" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
   </ItemGroup>

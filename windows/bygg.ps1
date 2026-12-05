@@ -3,10 +3,11 @@
 
   .\bygg.ps1            -> publicerat\Release\Skarmtidstimer.exe   (riktig version)
   .\bygg.ps1 -Test      -> publicerat\Test\Skarmtidstimer.exe      (testläge: sekunder + nödutgång)
+  .\bygg.ps1 -Version 1.0.20   versionsnumret som uppdateringarna jämför
 
   Kräver .NET 8 SDK:  winget install Microsoft.DotNet.SDK.8
 #>
-param([switch]$Test)
+param([switch]$Test, [string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 
 $config = if ($Test) { 'Debug' } else { 'Release' }
@@ -19,6 +20,7 @@ dotnet publish $proj -c $config -r win-x64 --self-contained true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true `
     -p:DebugType=None `
+    -p:Version=$Version `
     -o $out
 if ($LASTEXITCODE -ne 0) { throw "Bygget misslyckades." }
 

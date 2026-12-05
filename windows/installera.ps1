@@ -7,6 +7,9 @@
       .\installera.ps1 -Barnkonton "Alva","Theo"        # anger barnens konton direkt
       .\installera.ps1 -Lage Skyddat                    # byt till skyddat läge senare om det behövs
       .\installera.ps1 -Kopplingskod ABCD-1234          # koppla till telefonappen direkt
+      .\installera.ps1 -IngaUppdateringar               # utan automatiska uppdateringar
+
+  Enklast är Skarmtidstimer-Setup.exe, som kör det här skriptet med valen från en guide.
 
   Standard = programmet startar vid inloggning och körs som den inloggade användaren.
   Skyddat  = en Windows-tjänst startar programmet med SYSTEM-behörighet i varje
@@ -26,7 +29,10 @@ param(
     [string]$Kopplingskod,
 
     # Hoppa över kopplingen till telefonappen.
-    [switch]$HoppaOverKoppling
+    [switch]$HoppaOverKoppling,
+
+    # Stäng av de automatiska uppdateringarna.
+    [switch]$IngaUppdateringar
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'verktyg\barnkonton.ps1')
@@ -190,6 +196,39 @@ if (-not $HoppaOverKoppling) {
         }
     }
 }
+
+# 10. Automatiska uppdateringar: en schemalagd aktivitet som SYSTEM, varje dag kl. 12 och 10 min efter start.
+#     Programmet installerar bara versioner som är signerade av bygget på GitHub (se Updater.cs).
+$UppdTask = 'Skarmtidstimer-uppdatering'
+if ($IngaUppdateringar) {
+    Unregister-ScheduledTask -TaskName $UppdTask -Confirm:$false -ErrorAction SilentlyContinue
+    Write-Host "Automatiska uppdateringar är avstängda."
+}
+else {
+    $start = New-ScheduledTaskTrigger -AtStartup
+    $start.Delay = 'PT10M'
+    $trig = @((New-ScheduledTaskTrigger -Daily -At '12:00'), $start)
+    $act = New-ScheduledTaskAction -Execute $Exe -Argument '--uppdatera'
+    $prin = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+    Register-ScheduledTask -TaskName $UppdTask -Action $act -Trigger $trig -Principal $prin -Settings $set `
+        -Description "Hämtar nya versioner av $Visningsnamn." -Force | Out-Null
+    Write-Host "Automatiska uppdateringar: varje dag kl. 12 och vid start."
+}
+
+# 11. Visas under Inställningar → Appar, där det också går att avinstallera.
+$Avinst = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Skarmtidstimer'
+$ver = (Get-Item $Exe).VersionInfo
+New-Item -Path $Avinst -Force | Out-Null
+foreach ($v in @(
+        @('DisplayName', $Visningsnamn), @('DisplayIcon', "$Exe,0"), @('Publisher', $Visningsnamn),
+        @('DisplayVersion', "$($ver.FileMajorPart).$($ver.FileMinorPart).$($ver.FileBuildPart)"),
+        @('InstallLocation', $InstallDir), @('UninstallString', "`"$Exe`" --avinstallera"))) {
+    Set-ItemProperty -Path $Avinst -Name $v[0] -Value $v[1]
+}
+Set-ItemProperty -Path $Avinst -Name 'NoModify' -Value 1 -Type DWord
+Set-ItemProperty -Path $Avinst -Name 'NoRepair' -Value 1 -Type DWord
 
 Write-Host ""
 Write-Host "$Visningsnamn är installerat ($Lage)." -ForegroundColor Green

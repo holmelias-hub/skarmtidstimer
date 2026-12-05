@@ -21,6 +21,10 @@ namespace Skarmtidstimer;
 ///                   koppla datorn till telefonappen (kräver administratör i release);
 ///                   med KOD sker det utan fönster (exitkod 0 = klart)
 ///   --avkoppla      ta bort kopplingen till telefonappen
+///   --avinstallera  avinstallera (från Inställningar → Appar)
+///   --uppdatera [--kalla FIL/URL]  hämta och installera en ny version (schemalagd aktivitet, SYSTEM)
+///   --kontroll      provstart av en nedladdad version (exitkod 0 = fungerar)
+/// Heter filen något med "Setup" (Skarmtidstimer-Setup.exe) visas installationsguiden.
 /// </summary>
 internal sealed class App : Application
 {
@@ -55,6 +59,8 @@ internal sealed class App : Application
     {
         base.OnStartup(e);
 
+        if (SetupRunner.IsSetupFile) { RunSetup(); return; }
+        if (Has("--avinstallera")) { RunUninstall(); return; }
         if (Has("--set-password")) { RunSetPassword(); return; }
         if (Has("--init-state")) { RunInitState(); return; }
         if (Has("--koppla")) { RunPair(); return; }
@@ -245,6 +251,46 @@ internal sealed class App : Application
         }
 #endif
         return true;
+    }
+
+    private async void RunSetup()
+    {
+        if (!EnsureAdmin("Installationen")) { Shutdown(1); return; }
+        if (Has("--tyst"))
+        {
+            // Utan fönster (för tester och fjärrinstallation):
+            //   Skarmtidstimer-Setup.exe --tyst [--barn namn1,namn2] [--kod KOD] [--lage Skyddat]
+            var children = (ArgAfter("--barn") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var lines = new List<string>();
+            int code;
+            try
+            {
+                code = await SetupRunner.InstallAsync(children, ArgAfter("--kod"),
+                    string.Equals(ArgAfter("--lage"), "Skyddat", StringComparison.OrdinalIgnoreCase), l => { lock (lines) lines.Add(l); });
+            }
+            catch (Exception ex)
+            {
+                lines.Add("FEL: " + ex.Message);
+                code = 1;
+            }
+            try { File.WriteAllLines(SetupRunner.LogFile, lines); } catch { }
+            Shutdown(code);
+            return;
+        }
+        var w = new InstallWindow();
+        w.Closed += (_, _) => Shutdown(w.ExitCode);
+        w.Show();
+    }
+
+    private void RunUninstall()
+    {
+        if (!EnsureAdmin("Avinstallationen")) { Shutdown(1); return; }
+        try { SetupRunner.StartUninstall(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Avinstallationen kunde inte startas: " + ex.Message, "Skärmtidstimer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        Shutdown(0);
     }
 
     private async void RunPair()

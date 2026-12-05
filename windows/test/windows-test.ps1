@@ -188,11 +188,15 @@ Start-Sleep -Seconds 3
 Ok ($mockJob.State -eq 'Running') "Låtsasservern för telefonappen körs ($($mockJob.State))"
 
 # =====================================================================
-Info "Installation (Windows PowerShell 5.1, som förälderns admin-PowerShell)"
+Info "Installation med Skarmtidstimer-Setup.exe (kör installera.ps1 i Windows PowerShell 5.1)"
 $instLogg = Join-Path $Out 'installation.txt'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'installera.ps1') -Barnkonton $Barn -Kopplingskod TEST-1234 *>&1 | Tee-Object -FilePath $instLogg
-Ok ($LASTEXITCODE -eq 0) "installera.ps1 avslutades utan fel (kod $LASTEXITCODE)"
-$inst = Get-Content $instLogg -Raw
+$Setup = Join-Path $Root 'paket\Skarmtidstimer-Setup.exe'
+Ok (Test-Path $Setup) "Skarmtidstimer-Setup.exe finns"
+$sp = Start-Process -FilePath $Setup -ArgumentList '--tyst', '--barn', $Barn, '--kod', 'TEST-1234' -Wait -PassThru
+Copy-Item (Join-Path $env:TEMP 'Skarmtidstimer-installation.log') $instLogg -ErrorAction SilentlyContinue
+Ok ($sp.ExitCode -eq 0) "Skarmtidstimer-Setup.exe --tyst avslutades utan fel (kod $($sp.ExitCode))"
+$inst = Get-Content $instLogg -Raw -Encoding UTF8
+Get-Content $instLogg -Encoding UTF8 | ForEach-Object { Write-Host "  | $_" }
 Ok ($inst -match 'installerat \(Standard\)') "Installationen rapporterar 'installerat (Standard)'"
 Ok ($inst -match "avstängd för '$Barn'") "Aktivitetshanteraren rapporteras avstängd för '$Barn'"
 Ok ($inst -match 'kopplad till Testbarn') "Installationen kopplar datorn till telefonappen med koden"
@@ -249,6 +253,49 @@ $hive = 'HKU\SkTest'
 $tm = (& cmd.exe /c "reg query `"$hive\Software\Microsoft\Windows\CurrentVersion\Policies\System`" /v DisableTaskMgr 2>&1") -join ' '
 [GC]::Collect(); & cmd.exe /c "reg unload $hive >nul 2>&1"
 Ok ($tm -match 'DisableTaskMgr\s+REG_DWORD\s+0x1') "DisableTaskMgr=1 i barnets register"
+
+$task = Get-ScheduledTask -TaskName 'Skarmtidstimer-uppdatering' -ErrorAction SilentlyContinue
+Ok ($task -and $task.Principal.UserId -eq 'SYSTEM' -and $task.Actions[0].Arguments -eq '--uppdatera' -and $task.Actions[0].Execute -eq $Exe) "Schemalagd uppdatering körs som SYSTEM"
+$avReg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Skarmtidstimer' -ErrorAction SilentlyContinue
+Ok ($avReg -and $avReg.UninstallString -eq "`"$Exe`" --avinstallera" -and $avReg.DisplayVersion -match '^\d+\.\d+\.\d+$') "Finns under Inställningar, Appar (version $($avReg.DisplayVersion))"
+
+# =====================================================================
+Info "Automatisk uppdatering"
+$uppdLogg = Join-Path $DataDir 'uppdatering.log'
+$ProgDir = Split-Path $Exe
+function Uppdatera([string]$manifest) {
+    $p = Start-Process -FilePath $Exe -ArgumentList '--uppdatera', '--kalla', $manifest -Wait -PassThru
+    return $p.ExitCode
+}
+function UppdLogg { if (Test-Path $uppdLogg) { Get-Content $uppdLogg -Raw -Encoding UTF8 } else { '' } }
+$ny = Join-Path $Out 'ny-version.exe'
+Copy-Item $Setup $ny
+$shaNy = (Get-FileHash $ny -Algorithm SHA256).Hash.ToLower()
+$falsk = Join-Path $Out 'falsk-signatur.json'
+@{ version = '99.0.0'; url = $ny; sha256 = $shaNy; signatur = [Convert]::ToBase64String([byte[]](1..64)) } | ConvertTo-Json | Set-Content $falsk -Encoding ASCII
+$k = Uppdatera $falsk
+Ok ($k -eq 2 -and (UppdLogg) -match 'fel signatur') "Uppdatering med fel signatur underkänns (kod $k)"
+Ok (@(Get-ChildItem $ProgDir -Filter 'Skarmtidstimer.gammal-*.exe').Count -eq 0) "Programfilen är orörd efter underkänd uppdatering"
+if ($env:UPPDATERING_NYCKEL) {
+    $akta = Join-Path $Out 'signerad.json'
+    & pwsh -NoProfile -File (Join-Path $Root 'verktyg\signera-uppdatering.ps1') -Fil $ny -Version '99.0.0' -Url $ny -Ut $akta
+    $andrad = Join-Path $Out 'andrad-version.exe'
+    Copy-Item $ny $andrad
+    [IO.File]::AppendAllText($andrad, 'x')
+    $m = Get-Content $akta -Raw | ConvertFrom-Json
+    $m.url = $andrad
+    $mAndrad = Join-Path $Out 'andrad-fil.json'
+    $m | ConvertTo-Json | Set-Content $mAndrad -Encoding ASCII
+    $k = Uppdatera $mAndrad
+    Ok ($k -eq 2 -and (UppdLogg) -match 'kontrollsumman') "En fil som ändrats efter signeringen underkänns (kod $k)"
+    $k = Uppdatera $akta
+    Ok ($k -eq 0 -and (UppdLogg) -match 'Uppdaterad från .* till 99\.0\.0') "Signerad uppdatering installeras (kod $k)"
+    Ok (@(Get-ChildItem $ProgDir -Filter 'Skarmtidstimer.gammal-*.exe').Count -eq 1 -and (Test-Path $Exe)) "Den gamla versionen sparas som reserv och den nya ligger på plats"
+}
+else {
+    Info "UPPDATERING_NYCKEL saknas – hoppar över testet med signerad uppdatering"
+}
+Get-Content $uppdLogg -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  | $_" }
 
 # =====================================================================
 Info "Programmet: start, en instans, mini-timer, förvarning"
@@ -494,6 +541,8 @@ Ok (-not (Test-Path $DataDir)) "Datamappen är borttagen"
 Ok (-not (Test-Path $desk) -and -not (Test-Path $start)) "Genvägarna är borttagna"
 $runKvar = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Skarmtidstimer -ErrorAction SilentlyContinue)
 Ok ($null -eq $runKvar) "Autostarten är borttagen"
+Ok (-not (Get-ScheduledTask -TaskName 'Skarmtidstimer-uppdatering' -ErrorAction SilentlyContinue)) "Den schemalagda uppdateringen är borttagen"
+Ok (-not (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Skarmtidstimer')) "Posten under Inställningar, Appar är borttagen"
 & cmd.exe /c "reg load $hive `"$($profil.LocalPath)\NTUSER.DAT`" >nul 2>&1"
 $tm = (& cmd.exe /c "reg query `"$hive\Software\Microsoft\Windows\CurrentVersion\Policies\System`" /v DisableTaskMgr 2>&1") -join ' '
 [GC]::Collect(); & cmd.exe /c "reg unload $hive >nul 2>&1"

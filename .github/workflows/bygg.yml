@@ -24,11 +24,11 @@ jobs:
 
       - name: Bygg release
         shell: pwsh
-        run: ./bygg.ps1
+        run: ./bygg.ps1 -Version "1.0.${{ github.run_number }}"
 
       - name: Bygg testversion
         shell: pwsh
-        run: ./bygg.ps1 -Test
+        run: ./bygg.ps1 -Test -Version "1.0.${{ github.run_number }}"
 
       - name: Kontrollera att nödutgången saknas i release
         shell: pwsh
@@ -56,10 +56,14 @@ jobs:
           Copy-Item verktyg/barnkonton.ps1 "$pkg/verktyg/"
           New-Item -ItemType Directory -Force paket-test | Out-Null
           Copy-Item publicerat/Test/Skarmtidstimer.exe paket-test/
+          # Samma exe-fil: heter den Setup visas installationsguiden.
+          Copy-Item publicerat/Release/Skarmtidstimer.exe paket/Skarmtidstimer-Setup.exe
           Get-ChildItem -Recurse paket, paket-test | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Helhetstest på Windows (Windows PowerShell 5.1)
         shell: powershell
+        env:
+          UPPDATERING_NYCKEL: ${{ secrets.UPPDATERING_NYCKEL }}
         run: ./test/windows-test.ps1
 
       - name: Publicera testresultat
@@ -91,11 +95,21 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          UPPDATERING_NYCKEL: ${{ secrets.UPPDATERING_NYCKEL }}
         run: |
           Compress-Archive -Path paket/Skarmtidstimer -DestinationPath Skarmtidstimer-installation.zip
           Compress-Archive -Path paket-test/* -DestinationPath Skarmtidstimer-testversion.zip
           $tag = "bygge-${{ github.run_number }}"
-          gh release create $tag Skarmtidstimer-installation.zip Skarmtidstimer-testversion.zip `
+          $filer = @('paket/Skarmtidstimer-Setup.exe', 'Skarmtidstimer-installation.zip', 'Skarmtidstimer-testversion.zip')
+          if ($env:UPPDATERING_NYCKEL) {
+            ./verktyg/signera-uppdatering.ps1 -Fil paket/Skarmtidstimer-Setup.exe -Version "1.0.${{ github.run_number }}" `
+              -Url "https://github.com/${{ github.repository }}/releases/download/$tag/Skarmtidstimer-Setup.exe" -Ut uppdatering-windows.json
+            $filer += 'uppdatering-windows.json'
+          }
+          else {
+            Write-Host "::warning::UPPDATERING_NYCKEL saknas – releasen får ingen uppdateringsfil, datorerna uppdateras inte automatiskt."
+          }
+          gh release create $tag @filer `
             --title "Skärmtidstimer, bygge ${{ github.run_number }}" `
-            --notes "Skarmtidstimer-installation.zip: packa upp och kör installera.ps1 som administratör. Skarmtidstimer-testversion.zip: testläget (sekunder + nödutgång), installera inte på barnens dator." `
+            --notes "Skarmtidstimer-Setup.exe: dubbelklicka för att installera eller uppdatera. Skarmtidstimer-installation.zip: samma program med installera.ps1 för PowerShell. Skarmtidstimer-testversion.zip: testläget (sekunder + nödutgång), installera inte på barnens dator." `
             --latest

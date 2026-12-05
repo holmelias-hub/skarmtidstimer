@@ -18,6 +18,8 @@ if (Get-Service -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue) {
     Start-Sleep -Seconds 2
 }
 Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'Skarmtidstimer-uppdatering' -Confirm:$false -ErrorAction SilentlyContinue
+Remove-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Skarmtidstimer' -Recurse -ErrorAction SilentlyContinue
 Get-Process -Name 'Skarmtidstimer' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 # Via cmd.exe: Windows PowerShell 5.1 gör annars "processen hittades inte" till ett stoppande fel.
 & cmd.exe /c "taskkill /F /IM Skarmtidstimer.exe >nul 2>&1"
