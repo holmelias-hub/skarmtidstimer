@@ -1,6 +1,8 @@
 name: Publicera webbsidan
 
 # GitHub Pages: telefonappen, Linux-paketförrådet (apt/) och installationsskriptet linux.sh.
+# Obs: Pages publicerar per commit. Kör man om utan ny commit kan den gamla sidan ligga kvar;
+# Linux-releaser startar därför arbetsflödet via workflow_run efter varje ny version.
 on:
   push:
     branches: [main]
