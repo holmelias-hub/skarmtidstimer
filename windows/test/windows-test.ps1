@@ -331,6 +331,11 @@ StoppaApp
 
 # =====================================================================
 Info "Telefonappen: dagsgräns för barnkontot"
+Add-Type -Namespace Test -Name Mus -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, System.UIntPtr extra);
+'@
+function RorMusen { [Test.Mus]::mouse_event(0x1, 6, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [Test.Mus]::mouse_event(0x1, -6, 0, 0, [UIntPtr]::Zero) }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function KlickaId([string]$id, [int]$sek = 15) {
     $slut = (Get-Date).AddSeconds($sek)
@@ -357,6 +362,7 @@ Ok ($en.token -eq 'tok-1' -and $en.accounts -contains ([System.Security.Principa
 # 30 min idag, men 25 min 10 s redan använda på en annan dator -> förvarning direkt vid första synken.
 SattMock -minuter 30 -andra 1510
 $n = LoggLangd
+RorMusen
 $app = StartaApp '--autostart'
 Ok (VantaPaLogg 'Dagsgräns aktiv för Testbarn' 10 $n) "Dagsgränsen är aktiv för barnkontot"
 Ok (VantaPaLogg 'rvarning visad' 30 $n) "Förvarning när tid använd på en annan dator gör att 5 minuter återstår"
@@ -364,7 +370,8 @@ Start-Sleep -Milliseconds 800
 Skarmbild 'dagsgrans-forvarning'
 
 SattMock -minuter 30 -andra 0
-Start-Sleep -Seconds 25
+# Tiden räknas bara när datorn används (mus eller tangentbord de senaste 5 minuterna).
+foreach ($i in 1..5) { RorMusen; Start-Sleep -Seconds 5 }
 $andra = Start-Process -FilePath $Exe -PassThru; $andra.WaitForExit(10000) | Out-Null
 Start-Sleep -Seconds 2
 Skarmbild 'dagsgrans-huvudfonster'
@@ -375,10 +382,6 @@ $senaste = (Get-Content $MockLog | Where-Object { $_ -match 'device_sync' } | Se
 Ok ($senaste -match '"p_seconds":([1-9]\d*)') "Datorn rapporterar sina sekunder till servern: $senaste"
 
 Info "Toabesök: klick på mini-timern pausar dagens tid"
-Add-Type -Namespace Test -Name Mus -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, System.UIntPtr extra);
-'@
 function MiniRuta {
     $v = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'MiniTimer')
     $el = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $v)
@@ -393,7 +396,6 @@ function KlickaMini {
     [Test.Mus]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     return $true
 }
-function RorMusen { [Test.Mus]::mouse_event(0x1, 6, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [Test.Mus]::mouse_event(0x1, -6, 0, 0, [UIntPtr]::Zero) }
 function Toabesok([int]$nr) {
     $n = LoggLangd
     Ok (KlickaMini) "Mini-timern hittas och går att klicka på (toabesök $nr)"
