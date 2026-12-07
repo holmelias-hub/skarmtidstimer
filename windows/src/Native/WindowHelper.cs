@@ -8,6 +8,15 @@ internal sealed record MonitorArea(RECT Bounds, bool IsPrimary);
 
 internal static class WindowHelper
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    /// <summary>Windows tid för dubbelklick (oftast 500 ms).</summary>
+    public static int DoubleClickMs
+    {
+        get { try { return (int)Math.Clamp(GetDoubleClickTime(), 200u, 900u); } catch { return 500; } }
+    }
+
     private static readonly HashSet<string> ShellClasses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",

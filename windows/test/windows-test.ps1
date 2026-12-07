@@ -472,6 +472,66 @@ Ok ($u.lastSyncUtc -ne '' -and $u.childName -eq 'Testbarn') "Synk med servern fu
 $senaste = (Get-Content $MockLog | Where-Object { $_ -match 'device_sync' } | Select-Object -Last 1)
 Ok ($senaste -match '"p_seconds":([1-9]\d*)') "Datorn rapporterar sina sekunder till servern: $senaste"
 
+Info "Toabesök: klick på mini-timern pausar dagens tid"
+Add-Type -Namespace Test -Name Mus -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, System.UIntPtr extra);
+'@
+function MiniRuta {
+    $v = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'MiniTimer')
+    $el = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $v)
+    if ($el) { $el.Current.BoundingRectangle } else { $null }
+}
+function KlickaMini {
+    $r = MiniRuta
+    if (-not $r) { return $false }
+    [Test.Mus]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
+    Start-Sleep -Milliseconds 200
+    [Test.Mus]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+    [Test.Mus]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    return $true
+}
+function RorMusen { [Test.Mus]::mouse_event(0x1, 6, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [Test.Mus]::mouse_event(0x1, -6, 0, 0, [UIntPtr]::Zero) }
+function Toabesok([int]$nr) {
+    $n = LoggLangd
+    Ok (KlickaMini) "Mini-timern hittas och går att klicka på (toabesök $nr)"
+    Ok (KlickaId 'ToaStart' 10) "Ett klick på mini-timern visar Toabesök-rutan ($nr)"
+    Ok (VantaPaLogg "Toabesök $nr av 2" 10 $n) "Toabesök $nr av 2 startar"
+    return $n
+}
+
+$toaPos = MiniRuta
+$n = Toabesok 1
+Start-Sleep -Seconds 3
+Skarmbild 'toabesok-pagar'
+$fore = (LasUsage).myMs
+Start-Sleep -Seconds 15
+RorMusen
+Start-Sleep -Seconds 10
+Ok (-not (AppLogg).Substring($n).Contains('Toabesök slut')) "Musen under första minuten avslutar inte toabesöket"
+$efter = (LasUsage).myMs
+Ok ([Math]::Abs($efter - $fore) -lt 1500) "Tiden räknas inte under toabesöket ($fore → $efter ms)"
+$r = MiniRuta
+Ok ($toaPos -and $r -and [Math]::Abs($r.X - $toaPos.X) -lt 3 -and [Math]::Abs($r.Y - $toaPos.Y) -lt 3) "Klicket flyttar inte mini-timern"
+Start-Sleep -Seconds 40
+RorMusen
+Ok (VantaPaLogg 'Toabesök slut (mus eller tangentbord' 10 $n) "Musen efter en minut avslutar toabesöket"
+Start-Sleep -Seconds 8
+Ok ((LasUsage).myMs -gt $efter + 2000) "Tiden räknas igen efter toabesöket ($((LasUsage).myMs) ms)"
+
+$n = Toabesok 2
+Start-Sleep -Seconds 63
+RorMusen
+Ok (VantaPaLogg 'Toabesök slut' 10 $n) "Andra toabesöket avslutas av musen"
+$n = LoggLangd
+Start-Sleep -Seconds 1
+KlickaMini | Out-Null
+Ok (VantaPaLogg 'Toabesök nekat: Du har använt dina 2' 10 $n) "Ett tredje toabesök samma dag nekas"
+Start-Sleep -Seconds 1
+Skarmbild 'toabesok-slut-for-idag'
+Skriv '{ESC}'
+Ok ((LasUsage).toiletCount -eq 2) "Antalet toabesök sparas i usage.json"
+
 Info "Lås nu från telefonen och upplåsning med extra tid vid datorn"
 $n = LoggLangd
 SattMock -minuter 30 -last $true -andrad (NuUtc)

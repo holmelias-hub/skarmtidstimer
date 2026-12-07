@@ -63,7 +63,8 @@ internal sealed class ActivityMonitor
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
-    private static TimeSpan InputIdle()
+    /// <summary>Tid sedan senaste mus- eller tangentbordshändelsen i sessionen.</summary>
+    internal static TimeSpan InputIdle()
     {
         var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
         if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;

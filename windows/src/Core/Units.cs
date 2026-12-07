@@ -29,6 +29,22 @@ internal static class Units
     /// <summary>Sista varningen (ljud och blinkande mini-timer) 30 sekunder före slut, 2 s i testläget.</summary>
     public static TimeSpan FinalWarningAt => TimeSpan.FromSeconds(TestMode ? 2 : 30);
 
+    /// <summary>Toabesök: timern pausas i högst 5 enheter …</summary>
+    public static TimeSpan ToiletPause => One * 5;
+
+    /// <summary>… och efter 1 enhet avslutar mus eller tangentbord pausen.</summary>
+    public static TimeSpan ToiletGrace => One;
+
+    /// <summary>Antal toabesök per dag och dator.</summary>
+    public const int ToiletPerDay = 2;
+
+    /// <summary>"4:59" – minuter och sekunder, avrundat uppåt.</summary>
+    public static string MinSec(TimeSpan t)
+    {
+        int s = Math.Max(0, (int)Math.Ceiling(t.TotalSeconds));
+        return $"{s / 60}:{s % 60:00}";
+    }
+
     public const int MinAmount = 1;
     public const int MaxAmount = 240;
 

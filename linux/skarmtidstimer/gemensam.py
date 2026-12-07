@@ -41,6 +41,11 @@ ENHET_KORT = "s" if TESTLAGE else "min"
 VARNING_S = 5 * ENHET_S
 SISTA_VARNING_S = 2 if TESTLAGE else 30
 INAKTIV_GRANS_S = 30 if TESTLAGE else 5 * 60
+# Toabesök: barnet pausar själv tiden i högst 5 minuter, högst två gånger per dag. Efter första
+# minuten avslutar mus eller tangentbord pausen.
+TOA_PAUS_S = 5 * ENHET_S
+TOA_GRANS_S = ENHET_S
+TOA_PER_DAG = 2
 SYNK_S = 20
 
 # ---------------------------------------------------------------- filer
@@ -158,7 +163,7 @@ FALT = {
     "day": "", "my_ms": 0, "others_seconds": 0, "weekday_minutes": 60, "weekend_minutes": 120,
     "server_extra_minutes": 0, "server_locked": False, "server_changed_utc": "",
     "local_extra_minutes": 0, "local_unlimited": False, "local_locked": False, "local_changed_utc": "",
-    "paused": False, "child_name": "", "last_sync_utc": "",
+    "paused": False, "child_name": "", "last_sync_utc": "", "toa_antal": 0,
 }
 
 
@@ -297,6 +302,12 @@ def fraga_tjansten(begaran, timeout=15.0):
         return json.loads(data.decode("utf-8"))
     finally:
         s.close()
+
+
+def min_sek(sek):
+    """'4:59' – minuter och sekunder, avrundat uppåt."""
+    s = max(0, math.ceil(sek))
+    return f"{s // 60}:{s % 60:02d}"
 
 
 def las_status():

@@ -18,9 +18,14 @@ public partial class MiniTimerWindow : Window
     private bool _blinkOn;
     private Brush? _normalCard;
     private bool _positioned;
+    private bool _toilet;
+    // Ett enkelt klick väntar tills det är säkert att det inte blir ett dubbelklick.
+    private readonly DispatcherTimer _click = new() { Interval = TimeSpan.FromMilliseconds(WindowHelper.DoubleClickMs + 50) };
 
     internal bool AllowClose { get; set; }
     internal event Action? OpenRequested;
+    /// <summary>Ett enkelt klick (inte dra, inte dubbelklick): toabesöket.</summary>
+    internal event Action? ClickRequested;
 
     public MiniTimerWindow()
     {
@@ -28,6 +33,7 @@ public partial class MiniTimerWindow : Window
         MouseLeftButtonDown += OnMouseDown;
         _normalCard = Card.Background;
         _blink.Tick += (_, _) => BlinkStep();
+        _click.Tick += (_, _) => { _click.Stop(); ClickRequested?.Invoke(); };
         _topmost.Tick += (_, _) => WindowHelper.KeepTopmost(new WindowInteropHelper(this).Handle);
         IsVisibleChanged += (_, _) =>
         {
@@ -48,10 +54,15 @@ public partial class MiniTimerWindow : Window
     internal void Update(TimerController t)
     {
         Clock.Fraction = t.DialFraction;
-        TimeText.Text = t.State.Status == TimerStatus.Paused ? "Paus"
+        _toilet = t.Budget is { ToiletActive: true } && !t.IsExpired;
+        TimeText.Text = _toilet ? "Toa " + Units.MinSec(t.Budget!.ToiletRemaining)
+            : t.State.Status == TimerStatus.Paused ? "Paus"
             : t.Budget?.Data.LocalUnlimited == true && !t.IsExpired ? "Fritt"
             : Units.Compact(t.Remaining);
+        if (!_blink.IsEnabled) Card.Background = NormalCard;
     }
+
+    private Brush? NormalCard => _toilet ? (Brush)FindResource("SoftBlueBrush") : _normalCard;
 
     /// <summary>Växlar mellan rött och vitt under angiven tid (förvarningarna).</summary>
     internal void Blink(TimeSpan duration)
@@ -75,14 +86,22 @@ public partial class MiniTimerWindow : Window
         {
             _blinkOn = !_blinkOn;
         }
-        Card.Background = _blinkOn ? (Brush)FindResource("RedBrush") : _normalCard;
+        Card.Background = _blinkOn ? (Brush)FindResource("RedBrush") : NormalCard;
         TimeText.Foreground = _blinkOn ? Brushes.White : (Brush)FindResource("TextBrush");
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2) { OpenRequested?.Invoke(); return; }
+        if (e.ClickCount == 2) { _click.Stop(); OpenRequested?.Invoke(); return; }
+        double left = Left, top = Top;
         try { DragMove(); } catch (InvalidOperationException) { /* musknappen redan släppt */ }
+        if (Math.Abs(Left - left) < 3 && Math.Abs(Top - top) < 3)
+        {
+            Left = left; Top = top;
+            _click.Stop();
+            _click.Start();
+            return;
+        }
         // Håll fönstret inom skärmarna.
         var vs = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
             SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);

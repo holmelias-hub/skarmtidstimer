@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:Skarmtidstimer.Controls"
-        Title="Skärmtidstimer" Width="150" Height="190" WindowStyle="None" AllowsTransparency="True"
+        Title="Skärmtidstimer" AutomationProperties.AutomationId="MiniTimer" Width="150" Height="190" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         ShowActivated="False" WindowStartupLocation="Manual" FontFamily="Segoe UI"
-        ToolTip="Dra för att flytta. Dubbelklicka för att öppna Skärmtidstimer.">
+        ToolTip="Klicka för toabesök. Dra för att flytta. Dubbelklicka för att öppna Skärmtidstimer.">
     <Border x:Name="Card" Margin="8" Background="#F2FFFFFF" CornerRadius="26" BorderBrush="#22000000" BorderThickness="1" Effect="{StaticResource SoftShadow}">
         <StackPanel Margin="10,10,10,6">
             <c:ClockFace x:Name="Clock" Width="112" Height="112" HorizontalAlignment="Center" />

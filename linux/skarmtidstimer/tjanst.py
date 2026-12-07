@@ -273,6 +273,7 @@ class Tjanst:
         self._andrad = False
         self._slut_sedan = None
         self._sessioner = []
+        self._toa_start = None  # klockans tid när toabesöket började
 
     # -- filer
 
@@ -333,9 +334,13 @@ class Tjanst:
                 self.data = g.ny_dag(dag, self.data)
                 self._andrad = True
                 self._nasta_synk = 0
+                self._toa_start = None
+
+            if self._toa_start is not None:
+                self._kolla_toa(nu)
 
             slut = self.kvar() <= 0
-            self.raknar = aktivitet and not slut and not self.data["paused"]
+            self.raknar = aktivitet and not slut and not self.data["paused"] and self._toa_start is None
             if self.raknar:
                 self.data["my_ms"] += int(delta * 1000)
                 self._andrad = True
@@ -377,6 +382,55 @@ class Tjanst:
             self.lasare.avisera(sessioner, rubrik, text)
         if upprätthall:
             self.lasare.upprätthall(sessioner)
+
+    # -- toabesök
+
+    def toa_hinder(self):
+        """Varför ett toabesök inte går att starta, eller None om det går."""
+        d = self.data
+        if not self.aktiv:
+            return "Datorn är inte kopplad till telefonappen."
+        if self.kvar() <= 0:
+            return "Tiden är slut för i dag."
+        if d["local_unlimited"]:
+            return "Du har fri tid resten av dagen – ingen paus behövs."
+        if d["paused"]:
+            return "Timern är redan pausad."
+        if self._toa_start is not None:
+            return "Toabesöket pågår redan."
+        if d["toa_antal"] >= g.TOA_PER_DAG:
+            return f"Du har använt dina {g.TOA_PER_DAG} toabesök i dag."
+        return None
+
+    def toa_kvar_s(self):
+        if self._toa_start is None:
+            return 0.0
+        return max(0.0, self._toa_start + g.TOA_PAUS_S - self.klocka())
+
+    def _starta_toa(self):
+        with self.las:
+            hinder = self.toa_hinder()
+            if hinder:
+                logg(f"Toabesök nekat: {hinder}")
+                return {"ok": False, "fel": hinder}
+            self.data["toa_antal"] += 1
+            self._toa_start = self.klocka()
+            self.raknar = False
+            logg(f"Toabesök {self.data['toa_antal']} av {g.TOA_PER_DAG}: tiden pausas i högst {g.TOA_PAUS_S} s.")
+            self.spara()
+            self.skriv_status()
+        return {"ok": True}
+
+    def _kolla_toa(self, nu):
+        gatt = nu - self._toa_start
+        orsak = None
+        if gatt < 0 or gatt >= g.TOA_PAUS_S:
+            orsak = "pausen är slut"
+        elif gatt >= g.TOA_GRANS_S and self.aktivitet.senaste_inmatning > self._toa_start + g.TOA_GRANS_S:
+            orsak = "mus eller tangentbord användes"
+        if orsak:
+            self._toa_start = None
+            logg(f"Toabesök slut ({orsak}) efter {g.min_sek(gatt)}.")
 
     # -- synk
 
@@ -435,6 +489,10 @@ class Tjanst:
             "pausad": d["paused"],
             "fritt": d["local_unlimited"],
             "raknar": self.raknar,
+            "toa_aktiv": self._toa_start is not None,
+            "toa_kvar_s": round(self.toa_kvar_s(), 1),
+            "toa_antal_kvar": max(0, g.TOA_PER_DAG - d["toa_antal"]),
+            "toa_hinder": self.toa_hinder(),
             "varning_nr": self.varning_nr,
             "sista_varning_nr": self.sista_varning_nr,
             "senaste_synk": d["last_sync_utc"],
@@ -461,6 +519,8 @@ class Tjanst:
             with self.las:
                 barn = g.ar_barn(str(b.get("user", "")))
                 return {"ok": True, "tid_kvar": (not barn) or (not self.aktiv) or self.kvar() > 0}
+        if cmd == "toa":
+            return self._starta_toa()  # barnet själv, inget lösenord
         if cmd in ("foralder", "las_nu", "paus"):
             return self._foralderatgard(cmd, b)
         return {"ok": False, "fel": "Okänt kommando"}
@@ -486,6 +546,7 @@ class Tjanst:
             if cmd == "foralder":
                 minuter = int(b.get("minuter", 15))
                 g.ge_extra(self.data, minuter)
+                self._toa_start = None
                 logg("Förälder: fritt resten av dagen." if minuter < 0 else f"Förälder: {minuter} extra.")
             elif cmd == "las_nu":
                 g.las_nu(self.data)

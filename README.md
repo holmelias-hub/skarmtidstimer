@@ -18,3 +18,6 @@ styrs från telefonen.
 Samma telefonapp styr både Windows- och Linux-datorer. Ett barn kan ha flera datorer; tiden
 räknas ihop. Datorerna uppdaterar sig själva varje dag, och bara med versioner som är signerade av
 bygget här på GitHub.
+
+Barnen kan själva klicka på mini-timern och välja **Toabesök** två gånger per dag. Då står tiden
+still i högst 5 minuter; efter 1 minut startar den igen när musen eller tangentbordet används.

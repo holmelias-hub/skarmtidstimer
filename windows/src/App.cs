@@ -98,6 +98,7 @@ internal sealed class App : Application
         _main = new MainWindow(_timer);
         _mini = new MiniTimerWindow();
         _mini.OpenRequested += ShowMain;
+        _mini.ClickRequested += ShowToilet;
         _lock.Unlock = UnlockFromLockScreen;
         _lock.OfferExtraTime = _timer.Budget is not null;
         _timer.Tick += OnTick;
@@ -119,6 +120,7 @@ internal sealed class App : Application
             if (!_lock.IsShown)
             {
                 _warning?.Close();
+                _toiletWindow?.Close();
                 PasswordDialog.Current?.Close();
                 _main.Hide();
                 _mini.Hide();
@@ -175,6 +177,20 @@ internal sealed class App : Application
         Log.Write("Sista varningen: 30 sekunder kvar.");
         Buzzer.Play();
         _mini?.Blink(_timer.Remaining);
+    }
+
+    private ToiletWindow? _toiletWindow;
+
+    /// <summary>Barnet klickade på mini-timern: erbjud toabesök (bara med dagsgräns från telefonen).</summary>
+    private void ShowToilet()
+    {
+        if (_timer?.Budget is not { } budget || _mini is null || _lock.IsShown) return;
+        _toiletWindow?.Close();
+        var w = new ToiletWindow(budget, _mini);
+        w.Closed += (_, _) => { if (_toiletWindow == w) _toiletWindow = null; OnTick(); };
+        _toiletWindow = w;
+        w.Show();
+        w.Activate();
     }
 
     private void ShowMain()

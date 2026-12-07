@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Skarmtidstimer.Native;
 
 namespace Skarmtidstimer.Core;
@@ -29,6 +30,13 @@ internal sealed class BudgetData
     public bool Paused { get; set; }
     public string ChildName { get; set; } = "";
     public string LastSyncUtc { get; set; } = "";
+
+    // Utelämnas när de är tomma, så att filer från äldre versioner har samma signatur.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ToiletCount { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? ToiletStartUtc { get; set; }
+
     public string Mac { get; set; } = "";
 
     public static BudgetData NewDay(string day, BudgetData? previous) => new()
@@ -196,6 +204,57 @@ internal sealed class BudgetTracker
     public bool Expired => Remaining <= TimeSpan.Zero;
     public DateTime? LastSyncUtc => BudgetMath.ParseUtc(Data.LastSyncUtc);
 
+    // ---- Toabesök: barnet pausar själv timern, högst Units.ToiletPerDay gånger per dag ----
+
+    public bool ToiletActive => !string.IsNullOrEmpty(Data.ToiletStartUtc);
+    public int ToiletsLeft => Math.Max(0, Units.ToiletPerDay - Data.ToiletCount);
+
+    public TimeSpan ToiletRemaining
+    {
+        get
+        {
+            if (BudgetMath.ParseUtc(Data.ToiletStartUtc ?? "") is not DateTime start) return TimeSpan.Zero;
+            var r = start + Units.ToiletPause - DateTime.UtcNow;
+            return r > TimeSpan.Zero ? r : TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>Varför ett toabesök inte går att starta just nu, eller null om det går.</summary>
+    public string? ToiletBlocker()
+    {
+        if (Tampered || Expired) return "Tiden är slut för i dag.";
+        if (Data.LocalUnlimited) return "Du har fri tid resten av dagen – ingen paus behövs.";
+        if (Data.Paused) return "Timern är redan pausad.";
+        if (ToiletActive) return "Toabesöket pågår redan.";
+        if (ToiletsLeft == 0) return $"Du har använt dina {Units.ToiletPerDay} toabesök i dag.";
+        return null;
+    }
+
+    /// <summary>Startar ett toabesök. Returnerar ett felmeddelande, eller null om pausen startade.</summary>
+    public string? StartToilet()
+    {
+        if (ToiletBlocker() is string why) return why;
+        Data.ToiletCount++;
+        Data.ToiletStartUtc = BudgetMath.FormatUtc(DateTime.UtcNow);
+        Persist();
+        Log.Write($"Toabesök {Data.ToiletCount} av {Units.ToiletPerDay}: timern pausas i högst {Units.ToiletPause}.");
+        return null;
+    }
+
+    private void CheckToilet(DateTime now)
+    {
+        if (BudgetMath.ParseUtc(Data.ToiletStartUtc ?? "") is not DateTime start) { Data.ToiletStartUtc = null; return; }
+        var gone = now - start;
+        string? why = null;
+        if (gone < TimeSpan.Zero || gone >= Units.ToiletPause) why = "pausen är slut";
+        // Mus eller tangentbord efter första minuten: barnet är tillbaka.
+        else if (gone >= Units.ToiletGrace && ActivityMonitor.InputIdle() < gone - Units.ToiletGrace) why = "mus eller tangentbord användes";
+        if (why is null) return;
+        Data.ToiletStartUtc = null;
+        Persist();
+        Log.Write($"Toabesök slut ({why}) efter {Units.MinSec(gone)}.");
+    }
+
     public void Tick()
     {
         long nowMs = _clock.ElapsedMilliseconds;
@@ -235,7 +294,9 @@ internal sealed class BudgetTracker
             _nextSyncUtc = now;
         }
 
-        Counting = !Data.Paused && !Expired && _activity.IsActive();
+        if (ToiletActive) CheckToilet(now);
+
+        Counting = !Data.Paused && !ToiletActive && !Expired && _activity.IsActive();
         if (Counting)
         {
             Data.MyMs += delta;
@@ -264,6 +325,7 @@ internal sealed class BudgetTracker
         Data.LocalLocked = false;
         Data.LocalChangedUtc = BudgetMath.FormatUtc(DateTime.UtcNow);
         Data.Paused = false;
+        Data.ToiletStartUtc = null;
         Persist();
         Log.Write(minutes < 0 ? "Förälder: fritt resten av dagen." : $"Förälder: {minutes} extra.");
     }

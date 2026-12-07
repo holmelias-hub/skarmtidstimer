@@ -38,6 +38,7 @@ window.skt { background-color: #F7F4EF; color: #2F2F2F; }
 .skt button label { text-shadow: none; }
 .skt button.vald label, .skt button.primar label, .skt button.rod label { color: #FFFFFF; }
 .skt .fel { color: #8A1F17; }
+window.skt.toa { background-color: #E8EEF6; }
 window.skt.blink { background-color: #E0483E; }
 window.skt.blink label { color: #FFFFFF; }
 .skt .varning { font-size: 26pt; font-weight: 600; }
@@ -163,21 +164,124 @@ def minitimer():
     ram.add(box)
     w.add(ram)
 
+    # Ett klick öppnar toabesöket, dra flyttar och dubbelklick öppnar föräldrafönstret.
+    klick = {"tryck": None, "dubbel": False, "vantar": None}
+    ram.add_events(Gdk.EventMask.BUTTON_MOTION_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+    dubbelklick_ms = Gtk.Settings.get_default().get_property("gtk-double-click-time") or 400
+
+    def avbryt_vantan():
+        if klick["vantar"]:
+            GLib.source_remove(klick["vantar"])
+            klick["vantar"] = None
+
     def tryck(_, ev):
         if ev.type == Gdk.EventType._2BUTTON_PRESS:
+            avbryt_vantan()
+            klick["tryck"], klick["dubbel"] = None, True
             subprocess.Popen(["skarmtidstimer"], start_new_session=True)
-        elif ev.button == 1:
-            w.begin_move_drag(ev.button, int(ev.x_root), int(ev.y_root), ev.time)
+        elif ev.type == Gdk.EventType.BUTTON_PRESS and ev.button == 1:
+            klick["tryck"] = (ev.x_root, ev.y_root)
+        return True
+
+    def rorelse(_, ev):
+        if klick["tryck"] and abs(ev.x_root - klick["tryck"][0]) + abs(ev.y_root - klick["tryck"][1]) > 4:
+            klick["tryck"] = None
+            avbryt_vantan()
+            w.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time)
+        return True
+
+    def slapp(_, ev):
+        if ev.button != 1:
+            return True
+        if klick["dubbel"]:
+            klick["dubbel"] = False
+        elif klick["tryck"]:
+            avbryt_vantan()
+            klick["vantar"] = GLib.timeout_add(dubbelklick_ms + 50, lambda: (visa_toa(), False)[1])
+        klick["tryck"] = None
         return True
 
     ram.connect("button-press-event", tryck)
+    ram.connect("motion-notify-event", rorelse)
+    ram.connect("button-release-event", slapp)
+
+    def visa_toa():
+        """Rutan för toabesök: pausar dagens tid i högst 5 minuter, två gånger per dag."""
+        klick["vantar"] = None
+        s = g.las_status() or {}
+        if not s.get("kopplad") or s.get("slut"):
+            return
+        if tillstand["toa"]:
+            tillstand["toa"].destroy()
+        p = Gtk.Window(title="Toabesök")
+        p.get_style_context().add_class("skt")
+        p.set_decorated(False)
+        p.set_keep_above(True)
+        p.set_skip_taskbar_hint(True)
+        p.set_transient_for(w)
+        p.set_default_size(320, -1)
+        tillstand["toa"] = p
+        p.connect("destroy", lambda *_: tillstand.update(toa=None))
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=18)
+        rubrik = Gtk.Label(label="Toabesök", xalign=0)
+        rubrik.get_style_context().add_class("rubrik")
+        b.pack_start(rubrik, False, False, 0)
+
+        def etikett(text, klass=None):
+            l = Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=34)
+            if klass:
+                l.get_style_context().add_class(klass)
+            b.pack_start(l, False, False, 0)
+            return l
+
+        def knapp(text, klass, gor):
+            k = Gtk.Button(label=text)
+            if klass:
+                k.get_style_context().add_class(klass)
+            k.connect("clicked", lambda *_: gor())
+            b.pack_start(k, False, False, 0)
+            return k
+
+        hinder = s.get("toa_hinder")
+        if hinder:
+            etikett(hinder)
+            knapp("Stäng", None, p.destroy)
+        else:
+            flera, en = ("sekunder", "sekund") if g.TESTLAGE else ("minuter", "minut")
+            etikett(f"Tiden pausas i 5 {flera}. Efter 1 {en} startar den igen när du rör musen eller tangentbordet.")
+            antal = s.get("toa_antal_kvar", 0)
+            etikett("Det här är sista toabesöket i dag." if antal == 1 else f"Du har {antal} toabesök kvar i dag.", "dampad")
+            fel = etikett("", "fel")
+
+            def starta():
+                try:
+                    r = g.fraga_tjansten({"cmd": "toa"}, timeout=5)
+                except (OSError, ValueError):
+                    r = {"ok": False, "fel": "Tjänsten svarar inte."}
+                if r.get("ok"):
+                    p.destroy()
+                    uppdatera()
+                else:
+                    fel.set_text(r.get("fel", "Det gick inte."))
+
+            knapp("Pausa för toabesök", "primar", starta)
+            knapp("Avbryt", None, p.destroy)
+        p.add(b)
+        p.connect("key-press-event", lambda _, ev: (p.destroy(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
+        p.connect("focus-out-event", lambda *_: (p.destroy(), False)[1])
+        p.show_all()
+        # Bredvid mini-timern, ovanför om det får plats.
+        x, y = w.get_position()
+        bredd, hojd = p.get_size()
+        p.move(max(0, x + 150 - bredd), y - hojd - 8 if y - hojd - 8 >= 0 else y + 180)
+        p.present()
 
     def placera():
         geo = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         a = geo.get_workarea()
         w.move(a.x + a.width - 150 - 12, a.y + a.height - 175 - 12)
 
-    tillstand = {"varning": None, "sista": None, "slut": False, "stor": None, "blink_till": 0.0}
+    tillstand = {"varning": None, "sista": None, "slut": False, "stor": None, "blink_till": 0.0, "toa": None}
 
     def blinka(sekunder):
         """Mini-timern växlar mellan rött och vitt i angiven tid."""
@@ -224,7 +328,12 @@ def minitimer():
             w.hide()
             return True
         tavla.satt(andel(s))
-        text.set_text("Paus" if s["pausad"] else "Fritt" if s["fritt"] else "Slut" if s["slut"] else g.text_kvar(s["kvar_s"]))
+        toa = bool(s.get("toa_aktiv")) and not s["slut"]
+        text.set_text("Toa " + g.min_sek(s.get("toa_kvar_s", 0)) if toa
+                      else "Paus" if s["pausad"] else "Fritt" if s["fritt"] else "Slut" if s["slut"] else g.text_kvar(s["kvar_s"]))
+        (w.get_style_context().add_class if toa else w.get_style_context().remove_class)("toa")
+        if s["slut"] and tillstand["toa"]:
+            tillstand["toa"].destroy()
         if not w.get_visible():
             w.show_all()
             placera()

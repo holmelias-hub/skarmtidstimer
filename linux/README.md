@@ -8,6 +8,9 @@ Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn st
   utan aktivitet räknas inte.
 - Fem minuter före slutet visas en förvarning med en kort brummande ljudsignal och mini-timern
   blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut.
+- **Toabesök:** barnet klickar en gång på mini-timern och väljer *Pausa för toabesök*. Tiden står
+  still i högst 5 minuter. Efter 1 minut startar den igen så fort musen eller tangentbordet används.
+  Högst 2 gånger per dag.
 - När tiden är slut låses skärmen och barnets lösenord fungerar inte längre förrän föräldern ger
   mer tid.
 - Vid den låsta skärmen kan föräldern skriva **föräldralösenordet** i lösenordsrutan. Då får
@@ -57,6 +60,7 @@ Kontrollera med `skarmtidstimer --status`.
 |---|---|
 | Ge extra tid, pausa, lås nu | Telefonappen, eller **Skärmtidstimer** i menyn (föräldralösenordet krävs) |
 | 15 minuter när skärmen är låst | Skriv föräldralösenordet i lösenordsrutan |
+| Toabesök (barnet själv, 2 per dag) | Klicka en gång på mini-timern |
 | Se dagens tid | `skarmtidstimer --status` |
 | Byt föräldralösenord | `sudo skarmtidstimer --set-password` |
 | Fler barnkonton på samma dator | `sudo skarmtidstimer --lagg-till-barn KONTO` (de delar samma dagstid) |

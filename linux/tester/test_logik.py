@@ -175,6 +175,7 @@ class TestBrum(unittest.TestCase):
 class FalskAktivitet:
     def __init__(self):
         self.varde = True
+        self.senaste_inmatning = -1e9
 
     def aktiv(self):
         return self.varde
@@ -385,6 +386,52 @@ class TestTjanst(unittest.TestCase):
         self.assertEqual(self.t.data["my_ms"], 0)
         self.assertTrue(self.t.hantera({"cmd": "las_nu", "pw": "Foralder123"})["ok"])
         self.assertEqual(self.t.kvar(), 0)
+
+    def test_toabesok_pausar_och_mus_efter_en_minut_avslutar(self):
+        self.ticka(5)
+        fore = self.t.data["my_ms"]
+        self.assertTrue(self.t.hantera({"cmd": "toa"})["ok"])  # inget lösenord
+        st = self.t.skriv_status()
+        self.assertTrue(st["toa_aktiv"])
+        self.assertEqual(st["toa_antal_kvar"], g.TOA_PER_DAG - 1)
+        self.assertEqual(self.t.hantera({"cmd": "toa"})["fel"], "Toabesöket pågår redan.")
+        # Musen under första minuten avslutar inte pausen.
+        self.akt.senaste_inmatning = self.klocka.t + 30
+        self.ticka(g.TOA_GRANS_S + 10)
+        self.assertTrue(self.t.skriv_status()["toa_aktiv"])
+        self.assertEqual(self.t.data["my_ms"], fore)
+        # Musen efter första minuten gör det.
+        self.akt.senaste_inmatning = self.klocka.t
+        self.ticka(2)
+        self.assertFalse(self.t.skriv_status()["toa_aktiv"])
+        self.ticka(5)
+        self.assertGreater(self.t.data["my_ms"], fore + 3000)
+
+    def test_toabesok_slutar_efter_fem_minuter_och_bara_tva_per_dag(self):
+        self.assertTrue(self.t.hantera({"cmd": "toa"})["ok"])
+        self.ticka(g.TOA_PAUS_S - 5)
+        self.assertTrue(self.t.skriv_status()["toa_aktiv"])
+        self.assertEqual(self.t.data["my_ms"], 0)
+        self.ticka(10)
+        self.assertFalse(self.t.skriv_status()["toa_aktiv"])
+        self.assertGreater(self.t.data["my_ms"], 0)
+        self.assertTrue(self.t.hantera({"cmd": "toa"})["ok"])
+        self.ticka(g.TOA_PAUS_S + 2)
+        r = self.t.hantera({"cmd": "toa"})
+        self.assertFalse(r["ok"])
+        self.assertIn("använt dina 2", r["fel"])
+        self.t.spara()
+        self.assertEqual(g.las_json(g.USAGE)["toa_antal"], 2)
+        # Nästa dag finns två nya.
+        self.assertEqual(g.ny_dag("2030-01-01", self.t.data)["toa_antal"], 0)
+
+    def test_toabesok_nekas_nar_tiden_ar_slut_eller_pausad(self):
+        self.assertTrue(self.t.hantera({"cmd": "paus", "pw": "Foralder123", "paus": True})["ok"])
+        self.assertEqual(self.t.hantera({"cmd": "toa"})["fel"], "Timern är redan pausad.")
+        self.assertTrue(self.t.hantera({"cmd": "paus", "pw": "Foralder123", "paus": False})["ok"])
+        self.assertTrue(self.t.hantera({"cmd": "las_nu", "pw": "Foralder123"})["ok"])
+        self.assertIn("slut", self.t.hantera({"cmd": "toa"})["fel"])
+        self.assertEqual(self.t.data["toa_antal"], 0)
 
     def test_utan_server_fortsatter(self):
         self.t.enhet["url"] = "http://127.0.0.1:9"  # ingen lyssnar
