@@ -16,7 +16,7 @@ namespace Skarmtidstimer;
 ///   --autostart     start vid inloggning (standardläge), dolt om ingen timer är igång
 ///   --session-ui    startad av tjänsten i skyddat läge, i övrigt som --autostart
 ///   --set-password  välj föräldralösenord (kräver administratör i release)
-///   --init-state    skapa en giltig state.json (används av installationen)
+///   --init-state    skapa en giltig usage.json (används av installationen)
 ///   --koppla [KOD] [--konton namn1,namn2] [--namn Datornamn]
 ///                   koppla datorn till telefonappen (kräver administratör i release);
 ///                   med KOD sker det utan fönster (exitkod 0 = klart)
@@ -24,6 +24,7 @@ namespace Skarmtidstimer;
 ///   --avinstallera  avinstallera (från Inställningar → Appar)
 ///   --uppdatera [--kalla FIL/URL]  hämta och installera en ny version (schemalagd aktivitet, SYSTEM)
 ///   --kontroll      provstart av en nedladdad version (exitkod 0 = fungerar)
+///   --installera-dotnet  installera (om) .NET Desktop Runtime från Microsoft
 /// Heter filen något med "Setup" (Skarmtidstimer-Setup.exe) visas installationsguiden.
 /// </summary>
 internal sealed class App : Application
@@ -100,7 +101,6 @@ internal sealed class App : Application
         _mini.OpenRequested += ShowMain;
         _mini.ClickRequested += ShowToilet;
         _lock.Unlock = UnlockFromLockScreen;
-        _lock.OfferExtraTime = _timer.Budget is not null;
         _timer.Tick += OnTick;
         _timer.WarningDue += ShowWarning;
         _timer.FinalWarningDue += ShowFinalWarning;
@@ -131,8 +131,7 @@ internal sealed class App : Application
 
         if (_lock.IsShown) _lock.Hide();
 
-        bool active = _timer.State.Status is TimerStatus.Running or TimerStatus.Paused;
-        if (active)
+        if (_timer.Budget is not null)
         {
             _mini.Update(_timer);
             if (!_mini.IsVisible) _mini.Show();
@@ -148,14 +147,13 @@ internal sealed class App : Application
     {
         try
         {
-            if (_timer?.Budget is { } budget) budget.GiveExtra(minutes == 0 ? 15 : minutes);
-            else _timer?.Stop();
+            _timer?.Budget?.GiveExtra(minutes == 0 ? 15 : minutes);
             return null;
         }
         catch (Exception ex)
         {
             Log.Write("Upplåsning kunde inte sparas: " + ex);
-            return $"Lösenordet stämde, men sluttiden kunde inte sparas ({ex.Message}). Kontrollera behörigheten på {AppPaths.StateFile}.";
+            return $"Lösenordet stämde, men tiden kunde inte sparas ({ex.Message}). Kontrollera behörigheten på {BudgetStore.FilePath}.";
         }
     }
 

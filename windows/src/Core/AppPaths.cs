@@ -13,7 +13,6 @@ internal static class AppPaths
 #endif
 
     public static string ConfigFile => Path.Combine(DataDir, "config.json");
-    public static string StateFile => Path.Combine(DataDir, "state.json");
 
     public static string ExePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Skarmtidstimer.exe");
 }

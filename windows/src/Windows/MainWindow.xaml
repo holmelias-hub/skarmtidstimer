@@ -46,8 +46,16 @@
             <TextBlock x:Name="ConfigErrorText" TextWrapping="Wrap" Foreground="{StaticResource ErrorTextBrush}" FontSize="14" />
         </Border>
 
-        <StackPanel Grid.Row="4">
-            <TextBlock x:Name="ChooseLabel" Text="Välj antal minuter" FontSize="18" HorizontalAlignment="Center" Margin="0,14,0,0" Foreground="{StaticResource MutedBrush}" />
+        <!-- Datorn är inte kopplad, eller kontot är inte barnets: bara information. -->
+        <StackPanel x:Name="InfoPanel" Grid.Row="4" Visibility="Collapsed">
+            <TextBlock x:Name="InfoText" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" Margin="0,14,0,0"
+                       Foreground="{StaticResource MutedBrush}" />
+            <Button x:Name="PairButton" Style="{StaticResource PrimaryButton}" Content="Koppla till telefonappen" Margin="0,16,0,0"
+                    MinHeight="60" Click="Pair_Click" />
+        </StackPanel>
+
+        <StackPanel x:Name="ParentPanel" Grid.Row="4">
+            <TextBlock x:Name="ChooseLabel" Text="Ge extra tid idag" FontSize="18" HorizontalAlignment="Center" Margin="0,14,0,0" Foreground="{StaticResource MutedBrush}" />
 
             <UniformGrid x:Name="QuickGrid" Rows="1" Columns="4" Margin="0,8,0,0">
                 <Button Style="{StaticResource ChoiceButton}" Width="72" Height="72" Content="15" Tag="15" Click="Quick_Click" />
@@ -58,20 +66,21 @@
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
                 <Button Style="{StaticResource RoundSmall}" Width="54" Height="54" Content="−" Click="Minus_Click" ToolTip="Minska" />
-                <TextBox x:Name="AmountBox" Style="{StaticResource BigTextBox}" Width="100" Height="54" Margin="12,0" Text="30"
+                <TextBox x:Name="AmountBox" Style="{StaticResource BigTextBox}" Width="100" Height="54" Margin="12,0" Text="15"
                          PreviewTextInput="AmountBox_PreviewTextInput" TextChanged="AmountBox_TextChanged" MaxLength="3" />
                 <Button Style="{StaticResource RoundSmall}" Width="54" Height="54" Content="+" Click="Plus_Click" ToolTip="Öka" />
                 <TextBlock x:Name="UnitText" Text="min" FontSize="20" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource MutedBrush}" />
             </StackPanel>
 
-            <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Starta" Margin="0,16,0,0" MinHeight="60" Click="Start_Click" />
+            <Button x:Name="ExtraButton" Style="{StaticResource PrimaryButton}" Content="Ge extra tid" Margin="0,16,0,0" MinHeight="60" Click="Extra_Click" />
 
             <UniformGrid Columns="2" Margin="0,10,0,0">
-                <Button x:Name="PauseButton" Style="{StaticResource BigButton}" Content="Pausa" Margin="0,0,6,0" MinHeight="54" Click="Pause_Click" />
-                <Button x:Name="StopButton" Style="{StaticResource BigButton}" Content="Stoppa" Margin="6,0,0,0" MinHeight="54" Click="Stop_Click" />
+                <Button x:Name="PauseButton" Style="{StaticResource BigButton}" Content="Pausa räkningen" Margin="0,0,6,0" MinHeight="54" Click="Pause_Click" />
+                <Button x:Name="LockButton" Style="{StaticResource BigButton}" Content="Lås nu" Margin="6,0,0,0" MinHeight="54" Click="Lock_Click" />
             </UniformGrid>
 
-            <TextBlock Text="Alla knappar kräver föräldralösenordet." FontSize="13" HorizontalAlignment="Center"
+            <TextBlock Text="Alla knappar kräver föräldralösenordet. Det mesta går också att göra i telefonappen." FontSize="13"
+                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Margin="0,10,0,0" Foreground="{StaticResource MutedBrush}" />
         </StackPanel>
     </Grid>

@@ -2,9 +2,9 @@
   Automatiskt helhetstest av Skärmtidstimer på Windows (körs i GitHub Actions med
   Windows PowerShell 5.1, samma som i Windows 10).
 
-  Gör samma sak som en förälder: skapar ett barnkonto, kör installera.ps1, startar
-  programmet, låter tiden gå ut, skriver fel och rätt lösenord, startar om, manipulerar
-  sluttidsfilen och avinstallerar till sist. Skärmbilder och loggar sparas i testresultat\.
+  Gör samma sak som en förälder: skapar ett barnkonto, installerar med Skarmtidstimer-Setup.exe,
+  kopplar datorn till en låtsas-telefonapp, låter dagens tid gå ut, skriver fel och rätt lösenord,
+  manipulerar filen med dagens tid och avinstallerar till sist. Skärmbilder och loggar sparas i testresultat\.
 #>
 $ErrorActionPreference = 'Stop'
 $Root    = Split-Path -Parent $PSScriptRoot
@@ -12,7 +12,6 @@ $Pkg     = Join-Path $Root 'paket\Skarmtidstimer'
 $Out     = Join-Path $Root 'testresultat'
 $Exe     = Join-Path $env:ProgramFiles 'Skarmtidstimer\Skarmtidstimer.exe'
 $DataDir = Join-Path $env:ProgramData 'Skarmtidstimer'
-$State   = Join-Path $DataDir 'state.json'
 $AppLog  = Join-Path $env:TEMP 'Skarmtidstimer.log'
 $Namn    = 'Sk' + [char]0x00E4 + 'rmtidstimer'
 $Losen   = 'Foralder123'
@@ -74,25 +73,6 @@ function StartaApp([string]$argument = '--autostart') {
     Start-Sleep -Seconds 4
     return $p
 }
-
-# ---- Sluttidsfilen: samma HMAC som programmet (StateStore.cs) ----
-$guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$Nyckel = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("Skarmtidstimer/state/7f3c9a1e-b2d4-4c55-9e61-0d8a2f6b4c13/$guid"))
-function Mac([string]$s, [string]$e, [long]$r, [long]$t, [string]$sv) {
-    $h = New-Object System.Security.Cryptography.HMACSHA256 -ArgumentList (, $Nyckel)
-    [Convert]::ToBase64String($h.ComputeHash([Text.Encoding]::UTF8.GetBytes("v1|$s|$e|$r|$t|$sv")))
-}
-function SkrivState([string]$status, [datetime]$slutUtc, [long]$kvarMs, [long]$totalMs, [switch]$Manipulerad) {
-    $e = ''
-    if ($status -eq 'Running') { $e = $slutUtc.ToString('o') }
-    $sv = [DateTime]::UtcNow.ToString('o')
-    $mac = Mac $status $e $kvarMs $totalMs $sv
-    if ($Manipulerad) { $mac = [Convert]::ToBase64String((New-Object byte[] 32)) }
-    $json = [ordered]@{ status = $status; endUtc = $e; remainingMs = $kvarMs; totalMs = $totalMs; savedUtc = $sv; mac = $mac } | ConvertTo-Json
-    [IO.File]::WriteAllText($State, $json)
-}
-function LasState { Get-Content $State -Raw | ConvertFrom-Json }
 
 function Skriv([string]$tangenter) {
     [System.Windows.Forms.SendKeys]::SendWait($tangenter)
@@ -215,10 +195,14 @@ Ok ((Get-Content $MockLog -Raw) -match 'device_pair.*TEST-1234.*apikey=sb_publis
 
 Ok (Test-Path $Exe) "Programmet finns i $Exe"
 Ok (Test-Path (Join-Path $DataDir 'config.json')) "config.json finns"
-Ok (Test-Path $State) "state.json finns"
-$st = LasState
-Ok ($st.status -eq 'Idle') "state.json är skapad som Idle"
-Ok ((Mac $st.status $st.endUtc $st.remainingMs $st.totalMs $st.savedUtc) -eq $st.mac) "state.json:s signatur stämmer med testets beräkning (samma format som programmet)"
+Ok (Test-Path $Usage) "usage.json finns"
+Ok ((Get-Item $Exe).Length -lt 10MB) "Den installerade programfilen är liten, utan inbyggt .NET ($([Math]::Round((Get-Item $Exe).Length / 1KB)) kB)"
+Ok ((Get-Item $Setup).Length -gt 30MB) "Setup-filen har .NET inbyggt ($([Math]::Round((Get-Item $Setup).Length / 1MB)) MB)"
+Ok ($inst -match '\.NET 10 Desktop Runtime') "Installationen kontrollerar .NET 10 Desktop Runtime"
+Ok (@(Get-ChildItem (Join-Path $env:ProgramFiles 'dotnet\shared\Microsoft.WindowsDesktop.App') -Directory -Filter '10.*' -ErrorAction SilentlyContinue).Count -gt 0) ".NET 10 Desktop Runtime finns på datorn"
+Ok ($inst -match 'andra Microsoft-produkter') "Windows Update håller även .NET uppdaterat (Microsoft Update påslaget)"
+try { $mu = @((New-Object -ComObject Microsoft.Update.ServiceManager).Services | Where-Object { $_.ServiceID -eq '7971f918-a847-4430-9279-4a52d1efe18d' }).Count } catch { $mu = 0 }
+Ok ($mu -eq 1) "Microsoft Update är registrerat i Windows Update"
 
 $runVarde = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Skarmtidstimer -ErrorAction SilentlyContinue).Skarmtidstimer
 Ok ($runVarde -eq "`"$Exe`" --autostart") "Autostart för alla användare: $runVarde"
@@ -230,7 +214,7 @@ Ok (Test-Path $start) "Genväg i Start-menyn: $start"
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($desk)
 Ok ($lnk.TargetPath -eq $Exe -and $lnk.IconLocation -like "$Exe,0") "Genvägen pekar på exe-filen och dess ikon"
 
-# Behörigheter: barnen (Users) får läsa allt, skriva state.json men inte config.json.
+# Behörigheter: barnen (Users) får läsa allt, skriva usage.json men inte config.json.
 function UsersRattigheter($sokvag) {
     $r = 0
     foreach ($a in (Get-Acl $sokvag).Access) {
@@ -242,10 +226,7 @@ function UsersRattigheter($sokvag) {
 $W = [int][System.Security.AccessControl.FileSystemRights]::WriteData
 $D = [int][System.Security.AccessControl.FileSystemRights]::Delete
 $cfgRatt = UsersRattigheter (Join-Path $DataDir 'config.json')
-$stRatt = UsersRattigheter $State
 Ok ((([int]$cfgRatt) -band $W) -eq 0) "Barnen kan inte ändra config.json ($cfgRatt)"
-Ok ((([int]$stRatt) -band $W) -ne 0) "Barnen kan skriva sluttiden i state.json, som standardläget kräver ($stRatt)"
-Ok ((([int]$stRatt) -band $D) -eq 0) "Barnen kan inte ta bort state.json"
 $usRatt = UsersRattigheter $Usage
 Ok ((([int]$usRatt) -band $W) -ne 0 -and (([int]$usRatt) -band $D) -eq 0) "Barnen kan skriva men inte ta bort usage.json ($usRatt)"
 $enRatt = UsersRattigheter $Enhet
@@ -277,42 +258,66 @@ function Uppdatera([string]$manifest) {
 function UppdLogg { if (Test-Path $uppdLogg) { Get-Content $uppdLogg -Raw -Encoding UTF8 } else { '' } }
 $ny = Join-Path $Out 'ny-version.exe'
 Copy-Item $Setup $ny
+$nySmal = Join-Path $Out 'ny-liten.exe'
+Copy-Item (Join-Path $Root 'paket\Skarmtidstimer.exe') $nySmal
 $shaNy = (Get-FileHash $ny -Algorithm SHA256).Hash.ToLower()
 $falsk = Join-Path $Out 'falsk-signatur.json'
 @{ version = '99.0.0'; url = $ny; sha256 = $shaNy; signatur = [Convert]::ToBase64String([byte[]](1..64)) } | ConvertTo-Json | Set-Content $falsk -Encoding ASCII
 $k = Uppdatera $falsk
 Ok ($k -eq 2 -and (UppdLogg) -match 'fel signatur') "Uppdatering med fel signatur underkänns (kod $k)"
 Ok (@(Get-ChildItem $ProgDir -Filter 'Skarmtidstimer.gammal-*.exe').Count -eq 0) "Programfilen är orörd efter underkänd uppdatering"
+function Signera([string]$version, [string]$smal, [string]$ut) {
+    & pwsh -NoProfile -File (Join-Path $Root 'verktyg\signera-uppdatering.ps1') -Fil $ny -Url $ny -SmalFil $smal -SmalUrl $smal -Version $version -Ut $ut
+}
 if ($env:UPPDATERING_NYCKEL) {
-    $akta = Join-Path $Out 'signerad.json'
-    & pwsh -NoProfile -File (Join-Path $Root 'verktyg\signera-uppdatering.ps1') -Fil $ny -Version '99.0.0' -Url $ny -Ut $akta
     $andrad = Join-Path $Out 'andrad-version.exe'
-    Copy-Item $ny $andrad
-    [IO.File]::AppendAllText($andrad, 'x')
+    Copy-Item $nySmal $andrad
+    $akta = Join-Path $Out 'signerad.json'
+    Signera '99.0.0' $nySmal $akta
     $m = Get-Content $akta -Raw | ConvertFrom-Json
-    $m.url = $andrad
+    [IO.File]::AppendAllText($andrad, 'x')
+    $m.smal.url = $andrad
     $mAndrad = Join-Path $Out 'andrad-fil.json'
     $m | ConvertTo-Json | Set-Content $mAndrad -Encoding ASCII
     $k = Uppdatera $mAndrad
     Ok ($k -eq 2 -and (UppdLogg) -match 'kontrollsumman') "En fil som ändrats efter signeringen underkänns (kod $k)"
     $k = Uppdatera $akta
     Ok ($k -eq 0 -and (UppdLogg) -match 'Uppdaterad från .* till 99\.0\.0') "Signerad uppdatering installeras (kod $k)"
+    Ok ((Get-Item $Exe).Length -lt 10MB) "Uppdateringen hämtar den lilla filen när .NET finns ($([Math]::Round((Get-Item $Exe).Length / 1KB)) kB)"
     Ok (@(Get-ChildItem $ProgDir -Filter 'Skarmtidstimer.gammal-*.exe').Count -eq 1 -and (Test-Path $Exe)) "Den gamla versionen sparas som reserv och den nya ligger på plats"
+
+    # Datorer med den gamla, stora filen (.NET inbyggt) byter till den lilla vid samma version.
+    Copy-Item $Setup $Exe -Force
+    $v = (Get-Item $Exe).VersionInfo
+    $nu = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
+    $samma = Join-Path $Out 'samma-version.json'
+    Signera $nu $nySmal $samma
+    $k = Uppdatera $samma
+    Ok ($k -eq 0 -and (UppdLogg) -match 'Bytt till den lilla programfilen') "En stor installation byts mot den lilla filen ($nu, kod $k)"
+    Ok ((Get-Item $Exe).Length -lt 10MB) "Programfilen är liten efter bytet"
+    $k = Uppdatera $samma
+    Ok ($k -eq 0 -and (UppdLogg) -match "Senaste versionen \($nu\)") "Därefter görs inget mer (kod $k)"
 }
 else {
     Info "UPPDATERING_NYCKEL saknas – hoppar över testet med signerad uppdatering"
 }
+
+Info ".NET Desktop Runtime från Microsoft (hämtning, kontrollsumma, signatur, installation)"
+$dn = Start-Process -FilePath $Setup -ArgumentList '--installera-dotnet' -Wait -PassThru
+$dnLogg = Get-Content (Join-Path $env:TEMP 'Skarmtidstimer-dotnet.log') -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+Write-Host $dnLogg
+Ok ($dn.ExitCode -eq 0 -and $dnLogg -match 'signerad av Microsoft' -and $dnLogg -match 'är installerad') "--installera-dotnet hämtar och installerar .NET 10 Desktop Runtime (kod $($dn.ExitCode))"
 Get-Content $uppdLogg -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  | $_" }
 
 # =====================================================================
-Info "Programmet: start, en instans, mini-timer, förvarning"
+Info "Programmet: start och en instans (förälderns konto begränsas inte)"
 StoppaApp
 Remove-Item $AppLog -ErrorAction SilentlyContinue
 $app = StartaApp '--autostart'
 Ok (-not $app.HasExited) "Programmet startar med --autostart och körs"
 Ok (VantaPaLogg 'Startar (--autostart)') "Loggen visar start"
 Ok (VantaPaLogg 'räknas inte som barn' 5) "Förälderns konto räknas inte (dagsgränsen gäller bara barnkontot)"
-Skarmbild 'autostart-ingen-timer'
+Skarmbild 'autostart-foralderns-konto'
 
 $n = LoggLangd
 $andra = Start-Process -FilePath $Exe -PassThru
@@ -322,110 +327,7 @@ Start-Sleep -Seconds 2
 Ok (@(Get-Process -Name Skarmtidstimer).Count -eq 1) "Bara en Skarmtidstimer-process körs"
 Skarmbild 'huvudfonster-via-andra-instans'
 
-# 10-minuterstimer som har 5 min + 3 s kvar -> mini-timer och förvarning inom några sekunder.
-$n = LoggLangd
-SkrivState 'Running' ([DateTime]::UtcNow.AddMinutes(5).AddSeconds(3)) 0 600000
-Start-Sleep -Seconds 3
-Skarmbild 'mini-timer-5-min-kvar'
-Ok (VantaPaLogg 'rvarning visad' 15 $n) "Förvarningen visas när 5 minuter återstår"
-Start-Sleep -Milliseconds 800
-Skarmbild 'forvarning'
-Ok (VantaPaLogg 'Ljudsignal' 5 $n) "Förvarningen ger en ljudsignal"
-
-# 30 sekunder kvar -> ljudsignal och blinkande mini-timer.
-$n = LoggLangd
-SkrivState 'Running' ([DateTime]::UtcNow.AddSeconds(33)) 0 600000
-Ok (VantaPaLogg 'Sista varningen' 15 $n) "Sista varningen kommer när 30 sekunder återstår"
-Ok (VantaPaLogg 'Ljudsignal' 5 $n) "Sista varningen ger en ljudsignal"
-Start-Sleep -Milliseconds 200
-Skarmbild 'mini-timer-blinkar'
-
-# Kort timer (5 min totalt) -> ingen förvarning.
-$n = LoggLangd
-SkrivState 'Running' ([DateTime]::UtcNow.AddMinutes(4).AddSeconds(58)) 0 300000
-Start-Sleep -Seconds 2
-SkrivState 'Running' ([DateTime]::UtcNow.AddMinutes(5).AddSeconds(4)) 0 300000
-Ok (-not (VantaPaLogg 'rvarning visad' 9 $n)) "Ingen förvarning när timern är 5 minuter eller kortare"
-
-# =====================================================================
-Info "Slutrutan"
-$n = LoggLangd
-SkrivState 'Running' ([DateTime]::UtcNow.AddSeconds(3)) 0 600000
-Ok (VantaPaLogg 'Slutrutan visas' 15 $n) "Slutrutan visas när tiden är slut"
-Ok (VantaPaLogg 'Tangentbordshook aktiv' 5 $n) "Tangentbordshooken är aktiv medan slutrutan visas"
-Start-Sleep -Seconds 2
-Skarmbild 'slutrutan'
-
-Skriv 'fel{ENTER}'
-Start-Sleep -Seconds 3
-Ok ((LasState).status -eq 'Running') "Fel lösenord låser inte upp"
-Skarmbild 'fel-losenord'
-
-$n = LoggLangd
-Skriv "$Losen{ENTER}"
-Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Rätt lösenord stänger slutrutan"
-Ok (VantaPaLogg 'Tangentbordshook sl' 5 $n) "Tangentbordshooken släpps när slutrutan stängs"
-Start-Sleep -Seconds 1
-Ok ((LasState).status -eq 'Idle') "Timern är nollställd efter upplåsning"
-Skarmbild 'upplast'
-
-# =====================================================================
-Info "Väntetid efter för många fel"
-$n = LoggLangd
-SkrivState 'Running' ([DateTime]::UtcNow.AddSeconds(2)) 0 600000
-Ok (VantaPaLogg 'Slutrutan visas' 15 $n) "Slutrutan visas igen"
-Start-Sleep -Seconds 2
-foreach ($i in 1..3) { Skriv 'fel{ENTER}'; Start-Sleep -Seconds 3 }
-Ok (VantaPaLogg 'felaktiga' 5 $n) "Tre fel ger väntetid"
-Skarmbild 'vantetid'
-$n2 = LoggLangd
-Skriv "$Losen{ENTER}"
-Start-Sleep -Seconds 4
-Ok ((LasState).status -eq 'Running') "Rätt lösenord fungerar inte under väntetiden"
-Write-Host "Väntar ut väntetiden (30 s) …"
-Start-Sleep -Seconds 30
-# Fältet är avstängt under väntetiden; klicka in fokus igen genom att trycka Tab.
-Skriv '{TAB}+{TAB}'
-Skriv "$Losen{ENTER}"
-Ok (VantaPaLogg 'Slutrutan st' 15 $n2) "Rätt lösenord fungerar efter väntetiden"
-
-# =====================================================================
-Info "Omstart: nedräkningen fortsätter"
-SkrivState 'Running' ([DateTime]::UtcNow.AddMinutes(42)) 0 2700000
-Start-Sleep -Seconds 3
 StoppaApp
-$n = LoggLangd
-$app = StartaApp '--autostart'
-Ok (-not $app.HasExited) "Programmet startar igen efter att ha avslutats"
-Ok ((LasState).status -eq 'Running') "Sluttiden finns kvar efter omstart"
-Ok (-not (AppLogg).Substring($n).Contains('Slutrutan visas')) "Ingen slutruta när tid finns kvar"
-Skarmbild 'efter-omstart-tid-kvar'
-
-Info "Omstart när tiden redan gått ut"
-StoppaApp
-SkrivState 'Running' ([DateTime]::UtcNow.AddMinutes(-3)) 0 1800000
-$n = LoggLangd
-$app = StartaApp '--autostart'
-Ok (VantaPaLogg 'Slutrutan visas' 10 $n) "Slutrutan visas direkt vid start om tiden redan gått ut"
-Start-Sleep -Seconds 2
-Skarmbild 'utgangen-vid-start'
-$n = LoggLangd
-Skriv "$Losen{ENTER}"
-Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Upplåsning fungerar efter omstart"
-
-Info "Manipulerad sluttidsfil"
-StoppaApp
-SkrivState 'Running' ([DateTime]::UtcNow.AddHours(5)) 0 18000000 -Manipulerad
-$n = LoggLangd
-$app = StartaApp '--autostart'
-Ok (VantaPaLogg 'Slutrutan visas' 10 $n) "En manipulerad state.json räknas som att tiden är slut"
-Start-Sleep -Seconds 2
-$n = LoggLangd
-Skriv "$Losen{ENTER}"
-Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Upplåsning fungerar efter manipulation"
-$st = LasState
-Ok ($st.status -eq 'Idle' -and (Mac $st.status $st.endUtc $st.remainingMs $st.totalMs $st.savedUtc) -eq $st.mac) "state.json är giltig igen efter upplåsning"
-
 
 # =====================================================================
 Info "Telefonappen: dagsgräns för barnkontot"
@@ -531,6 +433,42 @@ Start-Sleep -Seconds 1
 Skarmbild 'toabesok-slut-for-idag'
 Skriv '{ESC}'
 Ok ((LasUsage).toiletCount -eq 2) "Antalet toabesök sparas i usage.json"
+
+Info "Sista varningen, slutrutan och väntetid efter fel lösenord"
+# Ungefär 50 sekunder kvar efter nästa synk (tid på en annan dator).
+$mine = [long][Math]::Floor((LasUsage).myMs / 1000)
+$n = LoggLangd
+SattMock -minuter 30 -andra (1800 - $mine - 50)
+RorMusen
+Ok (VantaPaLogg 'Sista varningen' 70 $n) "Sista varningen kommer när 30 sekunder återstår"
+Ok (VantaPaLogg 'Ljudsignal' 5 $n) "Sista varningen ger en ljudsignal"
+Start-Sleep -Milliseconds 200
+Skarmbild 'mini-timer-blinkar'
+RorMusen
+Ok (VantaPaLogg 'Slutrutan visas' 60 $n) "Slutrutan visas när dagens tid är slut"
+Ok (VantaPaLogg 'Tangentbordshook aktiv' 5 $n) "Tangentbordshooken är aktiv medan slutrutan visas"
+Start-Sleep -Seconds 2
+Skarmbild 'slutrutan'
+$n = LoggLangd
+Skriv 'fel{ENTER}'
+Start-Sleep -Seconds 3
+Ok (-not (AppLogg).Substring($n).Contains('Slutrutan st')) "Fel lösenord låser inte upp"
+Skarmbild 'fel-losenord'
+foreach ($i in 1..2) { Skriv 'fel{ENTER}'; Start-Sleep -Seconds 3 }
+Ok (VantaPaLogg 'felaktiga' 5 $n) "Tre fel ger väntetid"
+Skarmbild 'vantetid'
+Skriv "$Losen{ENTER}"
+Start-Sleep -Seconds 4
+Ok (-not (AppLogg).Substring($n).Contains('Slutrutan st')) "Rätt lösenord fungerar inte under väntetiden"
+Write-Host "Väntar ut väntetiden (30 s) …"
+Start-Sleep -Seconds 30
+Skriv '{TAB}+{TAB}'
+Skriv "$Losen{ENTER}"
+Start-Sleep -Seconds 3
+Skriv ' '   # fokus står på +15
+Ok (VantaPaLogg 'Förälder: 15 extra' 20 $n) "Efter väntetiden fungerar lösenordet och +15 går att välja"
+Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Slutrutan stängs"
+Ok (VantaPaLogg 'Tangentbordshook sl' 5 $n) "Tangentbordshooken släpps när slutrutan stängs"
 
 Info "Lås nu från telefonen och upplåsning med extra tid vid datorn"
 $n = LoggLangd

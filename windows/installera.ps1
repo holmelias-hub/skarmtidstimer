@@ -52,6 +52,12 @@ $USERS  = '*S-1-5-32-545'
 
 if (-not (Test-Path $Kalla)) { throw "Hittar inte $Kalla. Kör först .\bygg.ps1" }
 
+# Programmet kräver .NET 10 Desktop Runtime. Skarmtidstimer-Setup.exe installerar den innan skriptet körs.
+$dotnet = Join-Path $env:ProgramFiles 'dotnet\shared\Microsoft.WindowsDesktop.App'
+if (-not (Get-ChildItem $dotnet -Directory -Filter '10.*' -ErrorAction SilentlyContinue)) {
+    throw ".NET 10 Desktop Runtime saknas. Använd Skarmtidstimer-Setup.exe (som installerar den) eller hämta den från https://dotnet.microsoft.com/download/dotnet/10.0"
+}
+
 Write-Host "Installerar i läget: $Lage" -ForegroundColor Cyan
 
 # 1. Stoppa det som redan körs
@@ -88,16 +94,16 @@ if (-not (Test-Path $cfg)) {
     Write-Warning "Inget lösenord valdes. Timern kan inte startas förrän du kör: `"$Exe`" --set-password"
 }
 
-# 5. Sluttidsfilen (state.json)
+# 5. Dagens tid (usage.json). state.json hörde till den gamla timern som ställdes vid datorn.
+Remove-Item (Join-Path $DataDir 'state.json') -Force -ErrorAction SilentlyContinue
 $p = Start-Process -FilePath $Exe -ArgumentList '--init-state' -Wait -PassThru
-if ($p.ExitCode -ne 0) { Write-Warning "Kunde inte skapa state.json (se %TEMP%\Skarmtidstimer.log)." }
-foreach ($fil in @('state.json', 'usage.json')) {
-    $sokvag = Join-Path $DataDir $fil
-    if (-not (Test-Path $sokvag)) { continue }
+if ($p.ExitCode -ne 0) { Write-Warning "Kunde inte skapa usage.json (se %TEMP%\Skarmtidstimer.log)." }
+$sokvag = Join-Path $DataDir 'usage.json'
+if (Test-Path $sokvag) {
     & icacls.exe $sokvag /reset | Out-Null   # ta bort tidigare särskilda rättigheter
     if ($Lage -eq 'Standard') {
-        # Programmet körs som barnet och måste kunna spara sluttiden och dagens tid: läs + skriv,
-        # men inte ta bort eller ändra behörigheter. Filerna är signerade, så handgjorda ändringar låser datorn.
+        # Programmet körs som barnet och måste kunna spara dagens tid: läs + skriv, men inte ta bort
+        # eller ändra behörigheter. Filen är signerad, så handgjorda ändringar låser datorn.
         & icacls.exe $sokvag /grant "${USERS}:(RX,W)" | Out-Null
     }
 }
@@ -217,7 +223,18 @@ else {
     Write-Host "Automatiska uppdateringar: varje dag kl. 12 och vid start."
 }
 
-# 11. Visas under Inställningar → Appar, där det också går att avinstallera.
+# 11. Microsoft Update ("uppdateringar för andra Microsoft-produkter"): då håller Windows Update
+#     även .NET uppdaterat med säkerhetsuppdateringar.
+try {
+    $sm = New-Object -ComObject Microsoft.Update.ServiceManager
+    $null = $sm.AddService2('7971f918-a847-4430-9279-4a52d1efe18d', 7, '')
+    Write-Host "Windows Update håller även .NET uppdaterat (uppdateringar för andra Microsoft-produkter är på)."
+}
+catch {
+    Write-Warning "Kunde inte slå på uppdateringar för andra Microsoft-produkter ($($_.Exception.Message)). Gör det i Inställningar, Windows Update, Avancerade alternativ."
+}
+
+# 12. Visas under Inställningar → Appar, där det också går att avinstallera.
 $Avinst = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Skarmtidstimer'
 $ver = (Get-Item $Exe).VersionInfo
 New-Item -Path $Avinst -Force | Out-Null

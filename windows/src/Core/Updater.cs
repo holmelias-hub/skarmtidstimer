@@ -13,7 +13,9 @@ namespace Skarmtidstimer.Core;
 ///
 /// 1. Hämtar uppdatering-windows.json från den senaste releasen på GitHub.
 /// 2. Kontrollerar signaturen (ECDSA P-256). Bara bygget på GitHub har den privata nyckeln.
-/// 3. Laddar ner den nya exe-filen och kontrollerar SHA-256 mot det signerade värdet.
+/// 3. Väljer den lilla filen (utan inbyggt .NET) när .NET Desktop Runtime finns eller går att installera,
+///    annars den stora. En dator med den gamla, stora filen byter till den lilla även utan ny version.
+///    Laddar ner den nya exe-filen och kontrollerar SHA-256 mot det signerade värdet.
 /// 4. Provstartar den nya filen (--kontroll). Fungerar den inte behålls den gamla.
 /// 5. Byter fil. Den nya versionen används från nästa inloggning eller omstart.
 /// </summary>
@@ -77,10 +79,36 @@ internal static class Updater
             Write($"Underkänd: fel signatur på uppdateringen ({version}). Inget ändrat.");
             return 2;
         }
+
+        // "smal": samma version utan inbyggt .NET (cirka 1 MB i stället för 60 MB). Kräver .NET Desktop Runtime.
+        string? smalUrl = null, smalSha = null;
+        if (manifest.TryGetProperty("smal", out var smal))
+        {
+            smalUrl = smal.GetProperty("url").GetString() ?? "";
+            smalSha = (smal.GetProperty("sha256").GetString() ?? "").ToLowerInvariant();
+            if (!Verify(SignedText(version, smalSha), smal.GetProperty("signatur").GetString() ?? ""))
+            {
+                Write($"Underkänd: fel signatur på den lilla programfilen ({version}). Inget ändrat.");
+                return 2;
+            }
+        }
+
         var next = Normalize(Version.Parse(version));
-        if (next <= Current)
+        bool big = IsSelfContainedFile(exe);
+        bool migrate = big && smalUrl is not null && next == Current;
+        if (next <= Current && !migrate)
         {
             Write($"Senaste versionen ({Current}) är installerad.");
+            return 0;
+        }
+        if (smalUrl is not null && await DotnetRuntime.EnsureAsync(Write))
+        {
+            url = smalUrl;
+            sha = smalSha!;
+        }
+        else if (migrate)
+        {
+            Write($"Senaste versionen ({Current}) är installerad, men .NET {DotnetRuntime.Major} saknas – behåller den stora filen.");
             return 0;
         }
         if (!IsLocal(url) && !url.StartsWith(ReleasePrefix, StringComparison.Ordinal))
@@ -88,8 +116,8 @@ internal static class Updater
             Write($"Underkänd: oväntad adress {url}.");
             return 2;
         }
-
-        Write($"Ny version {next} finns (installerad {Current}). Hämtar …");
+        if (migrate) Write($"Byter till den lilla programfilen (samma version {next}, .NET finns på datorn).");
+        else Write($"Ny version {next} finns (installerad {Current}). Hämtar …");
         string ny = Path.Combine(dir, "Skarmtidstimer.ny.exe");
         byte[] data = await Fetch(url);
         if (Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant() != sha)
@@ -123,8 +151,14 @@ internal static class Updater
             key?.SetValue("DisplayVersion", next.ToString());
         }
         catch { /* bara visning i Inställningar */ }
-        Write($"Uppdaterad från {Current} till {next}. Den nya versionen används från nästa inloggning eller omstart.");
+        Write(migrate ? $"Bytt till den lilla programfilen ({next})." : $"Uppdaterad från {Current} till {next}. Den nya versionen används från nästa inloggning eller omstart.");
         return 0;
+    }
+
+    /// <summary>Den gamla, fristående filen har .NET inbyggt och är mycket större.</summary>
+    private static bool IsSelfContainedFile(string file)
+    {
+        try { return new FileInfo(file).Length > 20_000_000; } catch { return false; }
     }
 
     /// <summary>Körs av den nya filen: 0 om den fungerar och inte är ett testbygge.</summary>

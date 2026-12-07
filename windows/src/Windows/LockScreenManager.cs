@@ -24,9 +24,6 @@ internal sealed class LockScreenManager
     /// </summary>
     public Func<int, string?>? Unlock { get; set; }
 
-    /// <summary>Slutrutan erbjuder extra tid i stället för vanlig upplåsning (dagsgräns).</summary>
-    public bool OfferExtraTime { get; set; }
-
     public LockScreenManager()
     {
         _guard.Tick += (_, _) => Guard();
@@ -94,7 +91,7 @@ internal sealed class LockScreenManager
 
         if (primary is null)
         {
-            primary = new LockWindow(true, primaryMonitor.Bounds) { OfferExtraTime = OfferExtraTime };
+            primary = new LockWindow(true, primaryMonitor.Bounds);
             primary.UnlockRequested += OnUnlockRequested;
             primary.Deactivated += (_, _) => Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Input, Guard);
             _windows.Add(primary);

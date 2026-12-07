@@ -48,7 +48,15 @@ internal static class SetupRunner
         if (withExe)
         {
             Directory.CreateDirectory(Path.Combine(dir, @"publicerat\Release"));
-            File.Copy(AppPaths.ExePath, Path.Combine(dir, @"publicerat\Release\Skarmtidstimer.exe"));
+            string target = Path.Combine(dir, @"publicerat\Release\Skarmtidstimer.exe");
+            // Setup-filen har .NET inbyggt och bär med sig den lilla programfilen (som kräver .NET Desktop Runtime).
+            using var app = typeof(SetupRunner).Assembly.GetManifestResourceStream("app.exe");
+            if (app is null) File.Copy(AppPaths.ExePath, target);
+            else
+            {
+                using var f = File.Create(target);
+                app.CopyTo(f);
+            }
         }
         return dir;
     }
@@ -72,8 +80,16 @@ internal static class SetupRunner
         }
     }
 
+    /// <summary>Setup-filen innehåller den lilla programfilen, som kräver .NET Desktop Runtime.</summary>
+    public static bool CarriesSmallApp => typeof(SetupRunner).Assembly.GetManifestResourceInfo("app.exe") is not null;
+
     public static async Task<int> InstallAsync(IReadOnlyList<string> children, string? code, bool protectedMode, Action<string> output)
     {
+        if (CarriesSmallApp && !await DotnetRuntime.EnsureAsync(output))
+        {
+            output($"FEL: .NET {DotnetRuntime.Major} Desktop Runtime behövs. Kontrollera internet och försök igen.");
+            return 1;
+        }
         string dir = Extract(withExe: true);
         try
         {

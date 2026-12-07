@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Bygg release
         shell: pwsh
@@ -56,8 +56,12 @@ jobs:
           Copy-Item verktyg/barnkonton.ps1 "$pkg/verktyg/"
           New-Item -ItemType Directory -Force paket-test | Out-Null
           Copy-Item publicerat/Test/Skarmtidstimer.exe paket-test/
-          # Samma exe-fil: heter den Setup visas installationsguiden.
-          Copy-Item publicerat/Release/Skarmtidstimer.exe paket/Skarmtidstimer-Setup.exe
+          # Installationen (med .NET inbyggt) och den lilla programfilen som uppdateringarna hämtar.
+          Copy-Item publicerat/Setup/Skarmtidstimer-Setup.exe paket/
+          Copy-Item publicerat/Release/Skarmtidstimer.exe paket/
+          $mb = { param($f) '{0:N1} MB' -f ((Get-Item $f).Length / 1MB) }
+          Write-Host "Setup: $(& $mb paket/Skarmtidstimer-Setup.exe), programfilen: $(& $mb paket/Skarmtidstimer.exe)"
+          if ((Get-Item paket/Skarmtidstimer.exe).Length -gt 10MB) { throw "Programfilen är för stor – är .NET inbyggt?" }
           Get-ChildItem -Recurse paket, paket-test | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Helhetstest på Windows (Windows PowerShell 5.1)
@@ -97,13 +101,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UPPDATERING_NYCKEL: ${{ secrets.UPPDATERING_NYCKEL }}
         run: |
-          Compress-Archive -Path paket/Skarmtidstimer -DestinationPath Skarmtidstimer-installation.zip
           Compress-Archive -Path paket-test/* -DestinationPath Skarmtidstimer-testversion.zip
           $tag = "bygge-${{ github.run_number }}"
-          $filer = @('paket/Skarmtidstimer-Setup.exe', 'Skarmtidstimer-installation.zip', 'Skarmtidstimer-testversion.zip')
+          $bas = "https://github.com/${{ github.repository }}/releases/download/$tag"
+          $filer = @('paket/Skarmtidstimer-Setup.exe', 'paket/Skarmtidstimer.exe', 'Skarmtidstimer-testversion.zip')
           if ($env:UPPDATERING_NYCKEL) {
-            ./verktyg/signera-uppdatering.ps1 -Fil paket/Skarmtidstimer-Setup.exe -Version "1.0.${{ github.run_number }}" `
-              -Url "https://github.com/${{ github.repository }}/releases/download/$tag/Skarmtidstimer-Setup.exe" -Ut uppdatering-windows.json
+            ./verktyg/signera-uppdatering.ps1 -Version "1.0.${{ github.run_number }}" -Ut uppdatering-windows.json `
+              -Fil paket/Skarmtidstimer-Setup.exe -Url "$bas/Skarmtidstimer-Setup.exe" `
+              -SmalFil paket/Skarmtidstimer.exe -SmalUrl "$bas/Skarmtidstimer.exe"
             $filer += 'uppdatering-windows.json'
           }
           else {
@@ -111,5 +116,5 @@ jobs:
           }
           gh release create $tag @filer `
             --title "Skärmtidstimer, bygge ${{ github.run_number }}" `
-            --notes "Skarmtidstimer-Setup.exe: dubbelklicka för att installera eller uppdatera. Skarmtidstimer-installation.zip: samma program med installera.ps1 för PowerShell. Skarmtidstimer-testversion.zip: testläget (sekunder + nödutgång), installera inte på barnens dator." `
+            --notes "Skarmtidstimer-Setup.exe: dubbelklicka för att installera eller uppdatera (installerar även .NET 10 Desktop Runtime från Microsoft). Skarmtidstimer.exe: själva programmet, som datorerna hämtar vid automatisk uppdatering. Skarmtidstimer-testversion.zip: testläget (sekunder + nödutgång), installera inte på barnens dator." `
             --latest

@@ -27,9 +27,6 @@ public partial class LockWindow : Window
     /// </summary>
     internal event Action<LockWindow, int>? UnlockRequested;
 
-    /// <summary>Dagsgräns: efter rätt lösenord väljer föräldern hur mycket extra tid barnet får.</summary>
-    internal bool OfferExtraTime { get; set; }
-
     internal LockWindow(bool isPrimary, RECT bounds)
     {
         IsPrimary = isPrimary;
@@ -119,8 +116,7 @@ public partial class LockWindow : Window
         if (result == GateResult.Ok)
         {
             MessageText.Text = "";
-            if (OfferExtraTime) ShowExtraChoices();
-            else UnlockRequested?.Invoke(this, 0);
+            ShowExtraChoices(); // föräldern väljer hur mycket extra tid barnet får
             return;
         }
         MessageText.Text = message;
@@ -180,7 +176,7 @@ public partial class LockWindow : Window
     private void Emergency_Click(object sender, RoutedEventArgs e)
     {
         Log.Write("Nödutgång använd (testläge).");
-        UnlockRequested?.Invoke(this, OfferExtraTime ? 15 : 0);
+        UnlockRequested?.Invoke(this, 15);
     }
 #endif
 

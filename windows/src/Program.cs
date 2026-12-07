@@ -20,6 +20,15 @@ internal static class Program
         }
         if (Has(args, "--kontroll")) return Core.Updater.SelfCheck();
 
+        // Installera (om) .NET Desktop Runtime från Microsoft. Kräver administratör.
+        if (Has(args, "--installera-dotnet"))
+        {
+            var lines = new List<string>();
+            bool ok = Core.DotnetRuntime.EnsureAsync(l => { Core.Log.Write(l); lines.Add(l); }, force: true).GetAwaiter().GetResult();
+            try { File.WriteAllLines(Path.Combine(Path.GetTempPath(), "Skarmtidstimer-dotnet.log"), lines); } catch { }
+            return ok ? 0 : 1;
+        }
+
         var app = new App(args);
         return app.Run();
     }
