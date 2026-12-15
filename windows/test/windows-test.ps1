@@ -532,6 +532,23 @@ Ok (VantaPaLogg 'Förälder: 30 extra' 20 $n) "Upplåsning med extra tid efter m
 Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
 Start-Sleep -Seconds 1
 Ok ((LasUsage).localExtraMinutes -ge 30) "usage.json är giltig igen"
+
+Info "Ny version medan programmet körs: det startar om sig självt"
+$gammal = @(Get-Process -Name Skarmtidstimer)
+Ok ($gammal.Count -eq 1) "Programmet körs ($($gammal.Count) process)"
+Ok (VantaPaLogg 'Mini-timern klickad' 1 0) "Klick på mini-timern loggas"
+$n = LoggLangd
+# Som den automatiska uppdateringen: den körande filen döps om och en ny läggs på plats.
+Move-Item $Exe (Join-Path $ProgDir 'Skarmtidstimer.gammal-test.exe') -Force
+Copy-Item $nySmal $Exe
+(Get-Item $Exe).LastWriteTime = Get-Date
+Ok (VantaPaLogg 'Ny programfil installerad' 60 $n) "Programmet märker den nya filen"
+Ok (VantaPaLogg 'Startar (--autostart --vanta-pa' 20 $n) "Den nya versionen startas"
+Ok (VantaPaLogg 'Dagsgräns aktiv för Testbarn' 20 $n) "Dagsgränsen är aktiv igen efter omstarten"
+Start-Sleep -Seconds 3
+$ny2 = @(Get-Process -Name Skarmtidstimer)
+Ok ($ny2.Count -eq 1 -and $ny2[0].Id -ne $gammal[0].Id) "En ny process kör (gammal $($gammal[0].Id), ny $(@($ny2.Id) -join ','))"
+Ok ($null -ne (MiniRuta)) "Mini-timern syns igen"
 StoppaApp
 Remove-Job $mockJob -Force -ErrorAction SilentlyContinue
 Copy-Item $MockLog (Join-Path $Out 'servernanrop.txt') -ErrorAction SilentlyContinue

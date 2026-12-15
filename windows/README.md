@@ -192,8 +192,9 @@ installation och behåller lösenord, koppling och inställningar. Windows Smart
 av bygget på GitHub (ECDSA-nyckeln i GitHub-secreten `UPPDATERING_NYCKEL`) och vars SHA-256 stämmer.
 Den hämtar bara den lilla programfilen (cirka 1 MB). Datorer som installerades med en äldre version,
 där .NET var inbyggt i programfilen, installerar .NET och byter till den lilla filen av sig själva.
-Den nya filen provstartas först; fungerar den inte behålls den gamla. Den nya versionen används från
-nästa inloggning eller omstart. Loggen finns i `C:\ProgramData\Skarmtidstimer\uppdatering.log`.
+Den nya filen provstartas först; fungerar den inte behålls den gamla. Programmet som körs på barnets
+konto märker den nya filen inom en halv minut och startar om sig självt (inte mitt i slutrutan eller en
+lösenordsfråga). Versionen syns i föräldrafönstrets titelrad. Loggen finns i `C:\ProgramData\Skarmtidstimer\uppdatering.log`.
 Stäng av med `.\installera.ps1 -IngaUppdateringar`.
 
 **Avinstallera:** Inställningar → Appar → Skärmtidstimer → Avinstallera.

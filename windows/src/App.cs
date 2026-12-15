@@ -69,6 +69,12 @@ internal sealed class App : Application
 
         bool background = Has("--autostart") || Has("--session-ui");
 
+        // Startad av en äldre instans efter en uppdatering: vänta tills den har avslutats.
+        if (int.TryParse(ArgAfter("--vanta-pa"), out int oldPid))
+        {
+            try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(20_000); } catch { /* redan borta */ }
+        }
+
 #if !TESTLAGE
         // Skyddat läge: bara instansen som tjänsten startar får räkna ned. En instans som
         // användaren startar via genvägen ber bara den befintliga att visa sitt fönster.
@@ -107,6 +113,7 @@ internal sealed class App : Application
 
         SingleInstance.StartServer(() => Dispatcher.BeginInvoke(ShowMain));
         _timer.Begin();
+        WatchForUpdate();
 
         if (!background && !_lock.IsShown) ShowMain();
     }
@@ -177,12 +184,72 @@ internal sealed class App : Application
         _mini?.Blink(_timer.Remaining);
     }
 
+    // ---- Ny version ----
+
+    private (long, DateTime, DateTime)? _exeStamp;
+
+    private static (long, DateTime, DateTime)? ExeStamp()
+    {
+        try
+        {
+            var fi = new FileInfo(AppPaths.ExePath);
+            return fi.Exists ? (fi.Length, fi.CreationTimeUtc, fi.LastWriteTimeUtc) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Den automatiska uppdateringen byter programfilen medan programmet körs. Utan omstart skulle den
+    /// gamla versionen köras tills barnet loggar ut, vilket kan dröja länge om datorn bara går i viloläge.
+    /// </summary>
+    private void WatchForUpdate()
+    {
+        _exeStamp = ExeStamp();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Units.TestMode ? 5 : 30) };
+        t.Tick += (_, _) =>
+        {
+            var now = ExeStamp();
+            if (now is null || _exeStamp is null || now == _exeStamp) return;
+            // Inte mitt i slutrutan, en lösenordsfråga eller toabesöksrutan – försök igen om en stund.
+            if (_lock.IsShown || PasswordDialog.Current is not null || _toiletWindow is not null || _warning is not null) return;
+            t.Stop();
+            RestartAfterUpdate();
+        };
+        t.Start();
+    }
+
+    private void RestartAfterUpdate()
+    {
+        string version;
+        try
+        {
+            var v = FileVersionInfo.GetVersionInfo(AppPaths.ExePath);
+            version = $"{v.FileMajorPart}.{v.FileMinorPart}.{v.FileBuildPart}";
+        }
+        catch { version = "?"; }
+        Log.Write($"Ny programfil installerad (version {version}, den här är {Updater.Current}) – startar om.");
+        try
+        {
+            // Skyddat läge: tjänsten startar den nya filen inom några sekunder när den här avslutas.
+            if (!Has("--session-ui"))
+                Process.Start(new ProcessStartInfo(AppPaths.ExePath) { UseShellExecute = false, ArgumentList = { "--autostart", "--vanta-pa", Environment.ProcessId.ToString() } });
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kunde inte starta den nya versionen: " + ex.Message);
+            return; // fortsätt med den gamla hellre än att lämna datorn utan timer
+        }
+        KeyboardBlocker.Disable();
+        Shutdown();
+    }
+
     private ToiletWindow? _toiletWindow;
 
     /// <summary>Barnet klickade på mini-timern: erbjud toabesök (bara med dagsgräns från telefonen).</summary>
     private void ShowToilet()
     {
         if (_timer?.Budget is not { } budget || _mini is null || _lock.IsShown) return;
+        Log.Write("Mini-timern klickad – visar toabesöksrutan.");
         _toiletWindow?.Close();
         var w = new ToiletWindow(budget, _mini);
         w.Closed += (_, _) => { if (_toiletWindow == w) _toiletWindow = null; OnTick(); };

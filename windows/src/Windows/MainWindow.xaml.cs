@@ -33,7 +33,8 @@ public partial class MainWindow : Window
         TestBanner.Visibility = Units.TestMode ? Visibility.Visible : Visibility.Collapsed;
         ChooseLabel.Text = $"Ge extra tid idag ({Units.Plural})";
         UnitText.Text = Units.Short;
-        if (_timer.Budget is { } b) Title = $"Skärmtidstimer – {b.Device.ChildName}";
+        Title = $"Skärmtidstimer {Updater.Current}";
+        if (_timer.Budget is { } b) Title += $" – {b.Device.ChildName}";
         else
         {
             ParentPanel.Visibility = Visibility.Collapsed;
