@@ -114,7 +114,7 @@ class Urtavla(Gtk.DrawingArea):
 
 
 def andel(status):
-    return 1.0 if status.get("fritt") else max(0.0, status["kvar_s"]) / (60 * status.get("enhet_s", 60))
+    return max(0.0, status["kvar_s"]) / (60 * status.get("enhet_s", 60))
 
 
 # ---------------------------------------------------------------- mini-timern
@@ -330,7 +330,7 @@ def minitimer():
         tavla.satt(andel(s))
         toa = bool(s.get("toa_aktiv")) and not s["slut"]
         text.set_text("Toa " + g.min_sek(s.get("toa_kvar_s", 0)) if toa
-                      else "Paus" if s["pausad"] else "Fritt" if s["fritt"] else "Slut" if s["slut"] else g.text_kvar(s["kvar_s"]))
+                      else "Paus" if s["pausad"] else "Slut" if s["slut"] else g.text_kvar(s["kvar_s"]))
         (w.get_style_context().add_class if toa else w.get_style_context().remove_class)("toa")
         if s["slut"] and tillstand["toa"]:
             tillstand["toa"].destroy()
@@ -398,46 +398,30 @@ class Foraldrafonster(Gtk.ApplicationWindow):
         self.fel.get_style_context().add_class("fel")
         rot.pack_start(self.fel, False, False, 0)
 
-        l = Gtk.Label(label=f"Ge extra tid idag ({'sekunder' if g.TESTLAGE else 'minuter'})")
-        l.get_style_context().add_class("dampad")
-        rot.pack_start(l, False, False, 0)
-        snabb = Gtk.Box(spacing=8, homogeneous=True)
-        self.snabbknappar = []
-        for m in (15, 30, 45, 60):
-            b = Gtk.Button(label=str(m))
-            b.connect("clicked", self._valj, m)
-            snabb.pack_start(b, True, True, 0)
-            self.snabbknappar.append((m, b))
-        rot.pack_start(snabb, False, False, 0)
-
-        self.ge = Gtk.Button(label="Ge extra tid")
-        self.ge.get_style_context().add_class("primar")
-        self.ge.connect("clicked", lambda *_: self._atgard(f"Ge {self.mangd} {g.ENHET_KORT} extra idag",
-                                                           {"cmd": "foralder", "minuter": self.mangd}))
-        rot.pack_start(self.ge, False, False, 0)
         rad = Gtk.Box(spacing=8, homogeneous=True)
         self.paus = Gtk.Button(label="Pausa räkningen")
         self.paus.connect("clicked", self._paus)
         self.lasknapp = Gtk.Button(label="Lås nu")
         self.lasknapp.get_style_context().add_class("rod")
-        self.lasknapp.connect("clicked", lambda *_: self._atgard("Låsa datorn nu", {"cmd": "las_nu"}))
+        self.lasknapp.connect("clicked", self._las)
         rad.pack_start(self.paus, True, True, 0)
         rad.pack_start(self.lasknapp, True, True, 0)
         rot.pack_start(rad, False, False, 0)
-        info = Gtk.Label(label="Alla knappar kräver föräldralösenordet.")
+        info = Gtk.Label(label="Knapparna kräver föräldralösenordet. Dagens tid ändras i telefonappen.", wrap=True,
+                         justify=Gtk.Justification.CENTER)
         info.get_style_context().add_class("dampad")
         rot.pack_start(info, False, False, 0)
 
         self.add(rot)
-        self._valj(None, 15)
+        self.last = False
         self.uppdatera()
         GLib.timeout_add(1000, self.uppdatera)
 
-    def _valj(self, _, m):
-        self.mangd = m
-        for mm, b in self.snabbknappar:
-            ctx = b.get_style_context()
-            (ctx.add_class if mm == m else ctx.remove_class)("vald")
+    def _las(self, *_):
+        if self.last:
+            self._atgard("Låsa upp datorn (ger ingen extra tid)", {"cmd": "las_upp"})
+        else:
+            self._atgard("Låsa datorn nu", {"cmd": "las_nu"})
 
     def _paus(self, *_):
         s = g.las_status() or {}
@@ -455,13 +439,13 @@ class Foraldrafonster(Gtk.ApplicationWindow):
             self.tavla.satt(0)
             self.status.set_text("Inte kopplad till telefonappen")
             self.synk.set_text("Koppla med: sudo skarmtidstimer --koppla")
-            for b in (self.ge, self.paus, self.lasknapp):
+            for b in (self.paus, self.lasknapp):
                 b.set_sensitive(False)
             return True
         self.tavla.satt(andel(s))
         namn = s["barn"] or "Barnet"
         self.status.set_text(
-            f"{namn}: fritt resten av dagen" if s["fritt"] and not s["slut"]
+            f"{namn}: datorn är låst" if s.get("last")
             else f"{namn}: tiden är slut för idag" if s["slut"]
             else f"{namn}: pausad – {g.text_kvar(s['kvar_s'])} kvar idag" if s["pausad"]
             else f"{namn}: {g.text_kvar(s['kvar_s'])} kvar idag")
@@ -474,8 +458,9 @@ class Foraldrafonster(Gtk.ApplicationWindow):
             self.synk.set_text(f"Styrs från telefonappen · senaste kontakt {t:%H:%M}")
         self.paus.set_label("Fortsätt räkna" if s["pausad"] else "Pausa räkningen")
         self.paus.set_sensitive(not s["slut"])
-        self.lasknapp.set_sensitive(not s["slut"])
-        self.ge.set_sensitive(True)
+        self.last = bool(s.get("last"))
+        self.lasknapp.set_label("Lås upp" if self.last else "Lås nu")
+        self.lasknapp.set_sensitive(self.last or not s["slut"])
         return True
 
     def _atgard(self, beskrivning, begaran):

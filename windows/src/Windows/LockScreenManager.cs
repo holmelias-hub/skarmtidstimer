@@ -19,10 +19,10 @@ internal sealed class LockScreenManager
     public bool IsShown { get; private set; }
 
     /// <summary>
-    /// Föräldern har angett rätt lösenord (argument: 0 = lås upp, &gt;0 = extra tid, -1 = resten av dagen).
-    /// Returnerar ett felmeddelande om upplåsningen misslyckades.
+    /// Föräldern har angett rätt lösenord (argument: true = nödutgången i testbygget).
+    /// Returnerar ett meddelande om datorn inte kunde låsas upp (t.ex. att dagens tid är slut).
     /// </summary>
-    public Func<int, string?>? Unlock { get; set; }
+    public Func<bool, string?>? Unlock { get; set; }
 
     public LockScreenManager()
     {
@@ -153,9 +153,9 @@ internal sealed class LockScreenManager
         return monitors.Select(m => m.Bounds).FirstOrDefault(b => b.Left == r.Left && b.Top == r.Top, r);
     }
 
-    private void OnUnlockRequested(LockWindow w, int minutes)
+    private void OnUnlockRequested(LockWindow w, bool emergency)
     {
-        string? error = Unlock?.Invoke(minutes);
+        string? error = Unlock?.Invoke(emergency);
         if (error is not null) w.ShowMessage(error);
     }
 }

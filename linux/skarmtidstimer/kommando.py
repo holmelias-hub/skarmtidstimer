@@ -1,6 +1,6 @@
 """Kommandot skarmtidstimer.
 
-  skarmtidstimer                         föräldrafönstret (ge extra tid, pausa, lås nu)
+  skarmtidstimer                         föräldrafönstret (pausa, lås nu, lås upp)
   sudo skarmtidstimer --installera       guide: lösenord, kod från telefonen och barnens konton
   sudo skarmtidstimer --uppdatera        hämta en ny version nu (sker annars automatiskt varje dag)
   sudo skarmtidstimer --set-password     välj föräldralösenord
@@ -219,7 +219,7 @@ def status():
         print("Datorn är inte kopplad till telefonappen. Kör: sudo skarmtidstimer --koppla")
         return 0
     print(f"Barn: {s['barn']}")
-    print("Kvar idag: " + ("fritt resten av dagen" if s["fritt"] else "slut" if s["slut"] else g.text_kvar(s["kvar_s"])))
+    print("Kvar idag: " + ("låst" if s.get("last") else "slut" if s["slut"] else g.text_kvar(s["kvar_s"])))
     print(f"Räknar just nu: {'ja' if s['raknar'] else 'nej'}{' (pausad)' if s['pausad'] else ''}")
     print(f"Senaste synk: {s['senaste_synk'] or 'aldrig'}" + (f" – fel: {s['synkfel']}" if s["synkfel"] else ""))
     barn = grp.getgrnam(g.GRUPP).gr_mem if finns_grupp() else []

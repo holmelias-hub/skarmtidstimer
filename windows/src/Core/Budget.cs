@@ -23,6 +23,7 @@ internal sealed class BudgetData
     public int ServerExtraMinutes { get; set; }
     public bool ServerLocked { get; set; }
     public string ServerChangedUtc { get; set; } = "";
+    // Används inte längre (extra tid vid datorn är borttagen) men finns kvar så att äldre filer har samma signatur.
     public int LocalExtraMinutes { get; set; }
     public bool LocalUnlimited { get; set; }
     public bool LocalLocked { get; set; }
@@ -79,7 +80,6 @@ internal static class BudgetMath
     public static TimeSpan Remaining(BudgetData b)
     {
         if (IsLocked(b)) return TimeSpan.Zero;
-        if (b.LocalUnlimited) return TimeSpan.FromHours(24);
         var r = Allowed(b) - Used(b);
         return r > TimeSpan.Zero ? r : TimeSpan.Zero;
     }
@@ -223,7 +223,6 @@ internal sealed class BudgetTracker
     public string? ToiletBlocker()
     {
         if (Tampered || Expired) return "Tiden är slut för i dag.";
-        if (Data.LocalUnlimited) return "Du har fri tid resten av dagen – ingen paus behövs.";
         if (Data.Paused) return "Timern är redan pausad.";
         if (ToiletActive) return "Toabesöket pågår redan.";
         if (ToiletsLeft == 0) return $"Du har använt dina {Units.ToiletPerDay} toabesök i dag.";
@@ -311,30 +310,46 @@ internal sealed class BudgetTracker
 
     // ---- Föräldraåtgärder vid datorn (lösenordet redan kontrollerat) ----
 
-    public void GiveExtra(int minutes)
+    /// <summary>
+    /// Häver ett "lås nu" (från telefonen eller datorn). Ger aldrig extra tid: är dagens tid slut
+    /// returneras ett meddelande och datorn förblir låst. En manipulerad usage.json återställs.
+    /// </summary>
+    public string? Unlock()
     {
         RecoverIfTampered();
-        if (minutes < 0) Data.LocalUnlimited = true;
-        else Data.LocalExtraMinutes += minutes;
-        // Räcker inte extratiden (t.ex. mer tid använd på andra datorer) – lägg till så att det blir minst så mycket kvar.
-        if (!Data.LocalUnlimited && BudgetMath.Allowed(Data) - BudgetMath.Used(Data) < Units.FromAmount(minutes))
+        if (BudgetMath.Allowed(Data) - BudgetMath.Used(Data) <= TimeSpan.Zero)
         {
-            var missing = BudgetMath.Used(Data) - BudgetMath.Allowed(Data) + Units.FromAmount(minutes);
-            Data.LocalExtraMinutes += (int)Math.Ceiling(missing / Units.One);
+            Persist();
+            Log.Write("Förälder: upplåsning nekad – dagens tid är slut.");
+            return "Dagens tid är slut. Extra tid kan inte ges.";
         }
+        if (BudgetMath.IsLocked(Data))
+        {
+            Data.LocalLocked = false;
+            Data.LocalChangedUtc = BudgetMath.FormatUtc(DateTime.UtcNow);
+        }
+        Persist();
+        Log.Write("Förälder: låste upp.");
+        return null;
+    }
+
+#if TESTLAGE
+    /// <summary>Nödutgången i testbygget: lägger till lite tid så att testdatorn aldrig fastnar.</summary>
+    public void EmergencyTime()
+    {
+        RecoverIfTampered();
+        var missing = BudgetMath.Used(Data) - BudgetMath.Allowed(Data);
+        Data.LocalExtraMinutes += Math.Max(0, (int)Math.Ceiling(missing / Units.One)) + 15;
         Data.LocalLocked = false;
         Data.LocalChangedUtc = BudgetMath.FormatUtc(DateTime.UtcNow);
-        Data.Paused = false;
-        Data.ToiletStartUtc = null;
         Persist();
-        Log.Write(minutes < 0 ? "Förälder: fritt resten av dagen." : $"Förälder: {minutes} extra.");
     }
+#endif
 
     public void LockNow()
     {
         RecoverIfTampered();
         Data.LocalLocked = true;
-        Data.LocalUnlimited = false;
         Data.LocalChangedUtc = BudgetMath.FormatUtc(DateTime.UtcNow);
         Persist();
         Log.Write("Förälder: lås nu.");

@@ -52,12 +52,18 @@ kolla "låst från telefonen" "skarmtidstimer --status | grep -q 'Kvar idag: slu
 logga sktbarn NEJ 'Barn!123'
 logga sktforalder JA 'Admin!123'
 logga sktbarn JA 'Foralder123'
-kolla "föräldralösenordet gav tid" "skarmtidstimer --status | grep -q 'Kvar idag: 75 min'"
+kolla "föräldralösenordet häver låset utan extra tid" "skarmtidstimer --status | grep -q 'Kvar idag: 60 min'"
 toa() { su sktbarn -s /bin/sh -c "/usr/bin/python3 -I -c \"import sys, json; sys.path.insert(0, '/usr/lib/skarmtidstimer'); from skarmtidstimer import gemensam as g; print(json.dumps(g.fraga_tjansten({'cmd': 'toa'})))\""; }
 kolla "barnet kan starta ett toabesök utan lösenord" "toa | grep -q '\"ok\": true'"
 kolla "toabesöket syns i statusfilen" "grep -q '\"toa_aktiv\": true' /run/skarmtidstimer/status.json"
 kolla "ett andra toabesök samtidigt nekas" "toa | grep -q 'redan'"
 logga sktbarn JA 'Barn!123'
+
+styr '{"min": 0}'
+vanta_synk; vanta_synk
+kolla "dagens tid slut" "skarmtidstimer --status | grep -q 'Kvar idag: slut'"
+logga sktbarn NEJ 'Foralder123'
+kolla "föräldralösenordet ger ingen extra tid" "skarmtidstimer --status | grep -q 'Kvar idag: slut'"
 
 if [ -n "${DAEMON:-}" ]; then kill "$DAEMON"; else systemctl stop skarmtidstimer; fi
 sleep 2

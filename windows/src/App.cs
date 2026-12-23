@@ -150,12 +150,14 @@ internal sealed class App : Application
         _main.Refresh();
     }
 
-    private string? UnlockFromLockScreen(int minutes)
+    private string? UnlockFromLockScreen(bool emergency)
     {
         try
         {
-            _timer?.Budget?.GiveExtra(minutes == 0 ? 15 : minutes);
-            return null;
+#if TESTLAGE
+            if (emergency) { _timer?.Budget?.EmergencyTime(); return null; }
+#endif
+            return _timer?.Budget?.Unlock();
         }
         catch (Exception ex)
         {

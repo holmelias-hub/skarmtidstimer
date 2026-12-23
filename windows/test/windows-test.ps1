@@ -466,37 +466,38 @@ Write-Host "Väntar ut väntetiden (30 s) …"
 Start-Sleep -Seconds 30
 Skriv '{TAB}+{TAB}'
 Skriv "$Losen{ENTER}"
-Start-Sleep -Seconds 3
-Skriv ' '   # fokus står på +15
-Ok (VantaPaLogg 'Förälder: 15 extra' 20 $n) "Efter väntetiden fungerar lösenordet och +15 går att välja"
-Ok (VantaPaLogg 'Slutrutan st' 15 $n) "Slutrutan stängs"
+Ok (VantaPaLogg 'upplåsning nekad' 20 $n) "Efter väntetiden fungerar lösenordet, men det ger ingen extra tid när dagens tid är slut"
+Start-Sleep -Seconds 4
+Ok (-not (AppLogg).Substring($n).Contains('Slutrutan st')) "Slutrutan finns kvar efter rätt lösenord"
+Skarmbild 'slutrutan-ingen-extra-tid'
+$n = LoggLangd
+SattMock -minuter 60 -andra (1800 - $mine - 50)
+Ok (VantaPaLogg 'Slutrutan st' 35 $n) "Fler minuter per dag i telefonens inställningar låser upp datorn"
 Ok (VantaPaLogg 'Tangentbordshook sl' 5 $n) "Tangentbordshooken släpps när slutrutan stängs"
+Ok ((LasUsage).localExtraMinutes -eq 0) "Ingen extra tid har sparats lokalt"
 
-Info "Lås nu från telefonen och upplåsning med extra tid vid datorn"
+Info "Lås nu från telefonen och upplåsning med föräldralösenordet"
 $n = LoggLangd
 SattMock -minuter 30 -last $true -andrad (NuUtc)
 Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Lås nu i telefonen låser datorn"
 Start-Sleep -Seconds 2
 Skarmbild 'dagsgrans-last-fran-telefonen'
 Skriv "$Losen{ENTER}"
-Start-Sleep -Seconds 3
-Skarmbild 'dagsgrans-val-av-extra-tid'
-Skriv ' '   # fokus står på +15
-Ok (VantaPaLogg 'Förälder: 15 extra' 20 $n) "Efter rätt lösenord går det att välja +15 min med tangentbordet"
-Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs efter valet"
+Ok (VantaPaLogg 'Förälder: låste upp' 20 $n) "Rätt lösenord häver Lås nu"
+Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
 $n2 = LoggLangd
 Start-Sleep -Seconds 25
 Ok (-not (AppLogg).Substring($n2).Contains('Slutrutan visas')) "Datorn förblir upplåst trots att telefonens (äldre) lås finns kvar på servern"
 $u = LasUsage
-Ok ($u.localExtraMinutes -ge 15 -and -not $u.localLocked) "Extratiden sparas lokalt ($($u.localExtraMinutes) min)"
+Ok ($u.localExtraMinutes -eq 0 -and -not $u.localLocked) "Upplåsningen sparas lokalt utan extra tid"
 
 Info "Telefonen låser och låser upp"
 $n = LoggLangd
 SattMock -minuter 30 -last $true -andrad (NuUtc)
 Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Nytt lås från telefonen låser igen"
 $n = LoggLangd
-SattMock -minuter 30 -extra 30 -last $false -andrad (NuUtc)
-Ok (VantaPaLogg 'Slutrutan st' 35 $n) "Extra tid från telefonen låser upp datorn"
+SattMock -minuter 30 -last $false -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan st' 35 $n) "Lås upp i telefonen låser upp datorn"
 Skarmbild 'dagsgrans-upplast-fran-telefonen'
 
 Info "Dagens tid slut"
@@ -505,13 +506,15 @@ SattMock -minuter 30 -extra 0 -andra 7200 -andrad (NuUtc)
 Ok (VantaPaLogg 'Slutrutan visas' 35 $n) "Slutrutan visas när dagens tid är slut"
 Start-Sleep -Seconds 2
 Skriv "$Losen{ENTER}"
+Ok (VantaPaLogg 'upplåsning nekad' 20 $n) "Föräldralösenordet ger ingen extra tid när dagens tid är slut"
 Start-Sleep -Seconds 3
-Skriv '{TAB}{TAB}{TAB} '   # +15 → +30 → +60 → Fritt resten av dagen
-Ok (VantaPaLogg 'fritt resten av dagen' 20 $n) "Fritt resten av dagen går att välja"
-Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
-Start-Sleep -Seconds 2
-Skarmbild 'dagsgrans-fritt-resten-av-dagen'
-Ok ((LasUsage).localUnlimited) "Fritt resten av dagen sparas"
+Skarmbild 'dagsgrans-ingen-extra-tid'
+Ok (-not (AppLogg).Substring($n).Contains('Slutrutan st')) "Slutrutan finns kvar"
+$u = LasUsage
+Ok ($u.localExtraMinutes -eq 0 -and -not $u.localUnlimited) "Ingen extra tid sparas"
+$n = LoggLangd
+SattMock -minuter 30 -andrad (NuUtc)
+Ok (VantaPaLogg 'Slutrutan st' 35 $n) "Datorn låses upp när det finns tid igen enligt telefonen"
 
 Info "Utan nät och med manipulerad usage.json"
 Stop-Job $mockJob
@@ -526,12 +529,11 @@ $app = StartaApp '--autostart'
 Ok (VantaPaLogg 'Slutrutan visas' 10 $n) "En manipulerad usage.json räknas som att tiden är slut"
 Start-Sleep -Seconds 2
 Skriv "$Losen{ENTER}"
-Start-Sleep -Seconds 3
-Skriv '{TAB} '   # +30
-Ok (VantaPaLogg 'Förälder: 30 extra' 20 $n) "Upplåsning med extra tid efter manipulation"
+Ok (VantaPaLogg 'Förälder: låste upp' 20 $n) "Föräldralösenordet återställer en manipulerad usage.json"
 Ok (VantaPaLogg 'Slutrutan st' 20 $n) "Slutrutan stängs"
 Start-Sleep -Seconds 1
-Ok ((LasUsage).localExtraMinutes -ge 30) "usage.json är giltig igen"
+$u = LasUsage
+Ok ($u.day -ne '2026-01-01' -and $u.localExtraMinutes -eq 0) "usage.json är giltig igen, utan extra tid"
 
 Info "Ny version medan programmet körs: det startar om sig självt"
 $gammal = @(Get-Process -Name Skarmtidstimer)

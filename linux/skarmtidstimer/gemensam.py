@@ -227,28 +227,22 @@ def last(d):
 def kvar_s(d):
     if last(d):
         return 0.0
-    if d["local_unlimited"]:
-        return 24 * 3600.0
     return max(0.0, tillatet_s(d) - anvant_s(d))
 
 
-def ge_extra(d, minuter):
-    """Föräldern ger extra tid vid datorn. minuter < 0 = fritt resten av dagen."""
-    if minuter < 0:
-        d["local_unlimited"] = True
-    else:
-        d["local_extra_minutes"] += minuter
-        saknas = minuter * ENHET_S - (tillatet_s(d) - anvant_s(d))
-        if saknas > 0:  # mer tid använd på andra datorer – se till att just så mycket blir kvar
-            d["local_extra_minutes"] += -(-int(saknas) // ENHET_S)
-    d["local_locked"] = False
-    d["local_changed_utc"] = nu_utc()
-    d["paused"] = False
+def dagens_tid_slut(d):
+    """Dagens minuter är förbrukade (oavsett lås). Extra tid kan inte ges."""
+    return tillatet_s(d) - anvant_s(d) <= 0
 
 
 def las_nu(d):
     d["local_locked"] = True
-    d["local_unlimited"] = False
+    d["local_changed_utc"] = nu_utc()
+
+
+def las_upp(d):
+    """Häver ett "lås nu" (från telefonen eller datorn). Ger ingen extra tid."""
+    d["local_locked"] = False
     d["local_changed_utc"] = nu_utc()
 
 

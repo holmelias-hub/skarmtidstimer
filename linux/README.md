@@ -1,7 +1,7 @@
 # Skärmtidstimer för Linux Mint
 
 Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn styrs från
-**samma telefonapp**: dagens tid, extra tid, lås nu och vardag/helg.
+**samma telefonapp**: dagens tid, lås nu och vardag/helg. Extra tid kan inte ges.
 
 - Tiden räknas när barnet är inloggat och använder datorn (tangentbord, mus, handkontroll)
   eller när ljud spelas upp (t.ex. YouTube eller SVT Play). Låst skärm, viloläge och 5 minuter
@@ -11,10 +11,10 @@ Samma dagsgräns som Windows-versionen, för Linux Mint 22 (Cinnamon). Datorn st
 - **Toabesök:** barnet klickar en gång på mini-timern och väljer *Pausa för toabesök*. Tiden står
   still i högst 5 minuter. Efter 1 minut startar den igen så fort musen eller tangentbordet används.
   Högst 2 gånger per dag.
-- När tiden är slut låses skärmen och barnets lösenord fungerar inte längre förrän föräldern ger
-  mer tid.
-- Vid den låsta skärmen kan föräldern skriva **föräldralösenordet** i lösenordsrutan. Då får
-  barnet 15 minuter extra. Mer tid ges från telefonen eller föräldrafönstret.
+- När tiden är slut låses skärmen och barnets lösenord fungerar inte längre förrän nästa dag.
+  Extra tid går inte att ge, varken i telefonen eller vid datorn.
+- Är datorn låst med **Lås nu** kan föräldern skriva **föräldralösenordet** i lösenordsrutan på den
+  låsta skärmen. Då hävs låset, men bara om barnet har tid kvar idag.
 - Utan internet fortsätter datorn med de senaste reglerna och synkar när nätet kommer tillbaka.
 - Administratörskonton (de som får använda `sudo`) påverkas aldrig.
 
@@ -58,7 +58,7 @@ Kontrollera med `skarmtidstimer --status`.
 
 | Vad | Hur |
 |---|---|
-| Ge extra tid, pausa, lås nu | Telefonappen, eller **Skärmtidstimer** i menyn (föräldralösenordet krävs) |
+| Pausa, lås nu, lås upp | Telefonappen (lås nu/lås upp), eller **Skärmtidstimer** i menyn (föräldralösenordet krävs) |
 | 15 minuter när skärmen är låst | Skriv föräldralösenordet i lösenordsrutan |
 | Toabesök (barnet själv, 2 per dag) | Klicka en gång på mini-timern |
 | Se dagens tid | `skarmtidstimer --status` |

@@ -57,7 +57,6 @@ public partial class MiniTimerWindow : Window
         _toilet = t.Budget is { ToiletActive: true } && !t.IsExpired;
         TimeText.Text = _toilet ? "Toa " + Units.MinSec(t.Budget!.ToiletRemaining)
             : t.IsPaused ? "Paus"
-            : t.Budget?.Data.LocalUnlimited == true && !t.IsExpired ? "Fritt"
             : Units.Compact(t.Remaining);
         if (!_blink.IsEnabled) Card.Background = NormalCard;
     }

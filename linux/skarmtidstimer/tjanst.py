@@ -346,13 +346,11 @@ class Tjanst:
                 self._andrad = True
 
             kvar = self.kvar()
-            if (self._forra_kvar > g.VARNING_S >= kvar > 0 and g.tillatet_s(self.data) > g.VARNING_S
-                    and not self.data["local_unlimited"]):
+            if self._forra_kvar > g.VARNING_S >= kvar > 0 and g.tillatet_s(self.data) > g.VARNING_S:
                 self.varning_nr += 1
                 logg("Förvarning: 5 minuter kvar.")
                 aviseringar.append(("5 minuter kvar", "Dags att avsluta och spara!"))
-            if (self._forra_kvar > g.SISTA_VARNING_S >= kvar > 0 and g.tillatet_s(self.data) > g.SISTA_VARNING_S
-                    and not self.data["local_unlimited"]):
+            if self._forra_kvar > g.SISTA_VARNING_S >= kvar > 0 and g.tillatet_s(self.data) > g.SISTA_VARNING_S:
                 self.sista_varning_nr += 1
                 logg("Sista varningen: 30 sekunder kvar.")
                 aviseringar.append(("30 sekunder kvar", "Spara nu – datorn låses snart."))
@@ -366,7 +364,9 @@ class Tjanst:
                 upprätthall = nu - self._slut_sedan >= 5  # visa meddelandet först
                 if g.TESTLAGE and nu - self._slut_sedan > 120:
                     logg("Testläge: låsningen hävs automatiskt efter 2 minuter.")
-                    g.ge_extra(self.data, 5)
+                    saknas = max(0, int(g.anvant_s(self.data) - g.tillatet_s(self.data)))
+                    self.data["local_extra_minutes"] += -(-saknas // g.ENHET_S) + 5
+                    g.las_upp(self.data)
                     self._andrad = True
             elif self._slut_sedan is not None:
                 self._slut_sedan = None
@@ -392,8 +392,6 @@ class Tjanst:
             return "Datorn är inte kopplad till telefonappen."
         if self.kvar() <= 0:
             return "Tiden är slut för i dag."
-        if d["local_unlimited"]:
-            return "Du har fri tid resten av dagen – ingen paus behövs."
         if d["paused"]:
             return "Timern är redan pausad."
         if self._toa_start is not None:
@@ -487,7 +485,7 @@ class Tjanst:
             "tillatet_s": g.tillatet_s(d) if self.aktiv else 0,
             "slut": self.aktiv and kvar <= 0,
             "pausad": d["paused"],
-            "fritt": d["local_unlimited"],
+            "last": g.last(d),
             "raknar": self.raknar,
             "toa_aktiv": self._toa_start is not None,
             "toa_kvar_s": round(self.toa_kvar_s(), 1),
@@ -521,7 +519,7 @@ class Tjanst:
                 return {"ok": True, "tid_kvar": (not barn) or (not self.aktiv) or self.kvar() > 0}
         if cmd == "toa":
             return self._starta_toa()  # barnet själv, inget lösenord
-        if cmd in ("foralder", "las_nu", "paus"):
+        if cmd in ("las_upp", "las_nu", "paus"):
             return self._foralderatgard(cmd, b)
         return {"ok": False, "fel": "Okänt kommando"}
 
@@ -543,11 +541,13 @@ class Tjanst:
             sparr.lyckat()
             if not self.aktiv:
                 return {"ok": False, "fel": "Datorn är inte kopplad till telefonappen. Kör: sudo skarmtidstimer --koppla"}
-            if cmd == "foralder":
-                minuter = int(b.get("minuter", 15))
-                g.ge_extra(self.data, minuter)
-                self._toa_start = None
-                logg("Förälder: fritt resten av dagen." if minuter < 0 else f"Förälder: {minuter} extra.")
+            if cmd == "las_upp":
+                if g.dagens_tid_slut(self.data):
+                    return {"ok": False, "fel": "Dagens tid är slut. Extra tid kan inte ges."}
+                if not g.last(self.data):
+                    return {"ok": True}  # inget att låsa upp
+                g.las_upp(self.data)
+                logg("Förälder: låste upp.")
             elif cmd == "las_nu":
                 g.las_nu(self.data)
                 logg("Förälder: lås nu.")

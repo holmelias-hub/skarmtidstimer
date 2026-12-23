@@ -21,7 +21,7 @@ datorn tills en förälder ger mer tid, från telefonen eller med lösenordet vi
 | Start och lägen | `src/Program.cs`, `src/App.cs` | Läser argumenten (`--autostart`, `--session-ui`, `--set-password`, `--koppla`, `--init-state`, `--service`, `--uppdatera`, `--installera-dotnet`), ser till att bara en instans körs och kopplar ihop allt. |
 | .NET | `src/Core/DotnetRuntime.cs` | Programmet kräver .NET 10 Desktop Runtime. `Skarmtidstimer-Setup.exe` har .NET inbyggt, hämtar runtime från Microsoft (kontrollsumma enligt Microsofts versionslista och Microsofts Authenticode-signatur) och installerar den. Sedan håller Windows Update den uppdaterad. |
 | Urtavlan | `src/Controls/ClockFace.cs` | Vit tavla, 60 minutstreck och en röd sektor som krymper medurs mot kl. 12. Hela varvet är 60 minuter. |
-| Huvudfönster | `src/Windows/MainWindow.xaml` | För föräldern: dagens tid, Ge extra tid (15/30/45/60 eller egen), Pausa räkningen och Lås nu. Allt kräver lösenord. På ett konto som inte begränsas visas bara om datorn är kopplad. |
+| Huvudfönster | `src/Windows/MainWindow.xaml` | För föräldern: dagens tid, Pausa räkningen och Lås nu. Allt kräver lösenord. På ett konto som inte begränsas visas bara om datorn är kopplad. |
 | Mini-timer | `src/Windows/MiniTimerWindow.xaml` | Liten flytande urtavla som alltid ligger överst. Den går att flytta men inte stänga. |
 | Toabesök | `src/Windows/ToiletWindow.cs`, `src/Core/Budget.cs` | Med dagsgräns från telefonen: barnet klickar en gång på mini-timern och väljer ”Pausa för toabesök”. Tiden står still i högst 5 minuter (mini-timern visar ”Toa 4:59” på blå bakgrund). Efter 1 minut avslutar mus eller tangentbord pausen. Högst 2 gånger per dag och dator, inte när tiden är slut, pausad eller fri. |
 | Förvarning | `src/Windows/WarningWindow.xaml` | ”5 minuter kvar – dags att avsluta och spara!” visas i 10 sekunder med en kort brummande ljudsignal, och mini-timern blinkar. Vid 30 sekunder kvar kommer signalen igen och mini-timern blinkar tills tiden är slut. Förvarningen visas inte om hela dagens tid är 5 minuter eller kortare. |
@@ -164,7 +164,7 @@ den riktiga installationen. Den kräver inte admin.
    - [ ] **Fel lösenord tre gånger:** en väntetid räknas ned.
    - [ ] **Rätt lösenord:** välj +15. Slutrutan stängs och tangenterna fungerar igen.
    - [ ] **Nödutgången:** stänger slutrutan utan lösenord.
-   - [ ] **Telefonen:** Lås nu och extra tid från appen når datorn inom ungefär 20 sekunder.
+   - [ ] **Telefonen:** Lås nu och Lås upp från appen når datorn inom ungefär 20 sekunder.
 
 ### b) Riktiga versionen på ett testkonto
 
@@ -295,11 +295,11 @@ slutrutan, till exempel för att `config.json` har gått sönder:
 Datorn kopplas till telefonappen. Där ställer du in en **daglig skärmtid** per barn:
 
 - Du ställer in minuter för vardagar (mån–fre) och helger (lör–sön) per barn i telefonen.
-- Telefonen visar använd och kvarvarande tid idag. Knapparna **+15 / +30 / +60 min** ger extra tid, **Lås nu** låser direkt, och **Lås upp** häver låset.
+- Telefonen visar använd och kvarvarande tid idag. **Lås nu** låser direkt och **Lås upp** häver låset. Extra tid kan inte ges.
 - Tiden räknas bara när barnet är inloggat och använder datorn. Den räknas när mus, tangentbord eller handkontroll har använts de senaste 5 minuterna, när ljud spelas (t.ex. YouTube eller SVT Play) eller när ett program körs i helskärm. Den står still när datorn är låst, sover eller inte används.
 - Har barnet flera datorer läggs tiden ihop.
 - Datorn synkar ungefär var 20:e sekund. Utan nät fortsätter den med de senaste reglerna och skickar tiden senare.
-- På datorn fungerar föräldralösenordet som förut. På slutskärmen väljer du +15/+30/+60 min eller "Fritt resten av dagen". I huvudfönstret finns "Ge extra tid", "Pausa räkningen" (t.ex. för skolarbete) och "Lås nu".
+- På slutskärmen häver föräldralösenordet ett "Lås nu", men bara om barnet har tid kvar idag. Är dagens tid slut händer inget. En ändrad `usage.json` återställs också med lösenordet. I huvudfönstret finns "Pausa räkningen" (t.ex. för skolarbete) och "Lås nu".
 - Dagsgränsen gäller bara de Windows-konton du valde som barnkonton vid installationen. Valde du inga gäller den alla konton utan administratörsrätt. Ditt eget administratörskonto räknas aldrig.
 
 **Delar**
@@ -321,6 +321,6 @@ Koppla bort datorn med `Skarmtidstimer.exe --avkoppla` (som administratör), ell
 **Säkerhet och sätt att kringgå**
 
 - Datorns nyckel ligger i `C:\ProgramData\Skarmtidstimer\enhet.json`. Barnet kan läsa den men inte ändra den. Med nyckeln går det bara att rapportera tid och läsa reglerna för just det barnet. Rapporterad tid kan bara öka, så ett barn som skriver egna nätverksanrop kan inte "ta tillbaka" tid, bara låta bli att rapportera ny. I skyddat läge (tjänst) kan nyckeln skyddas helt.
-- Att dra ur nätet stoppar inte räkningen. Det enda barnet vinner är att ny extra tid från telefonen inte kommer fram.
+- Att dra ur nätet stoppar inte räkningen. Det enda barnet vinner är att Lås nu från telefonen inte kommer fram.
 - Dagens tid sparas signerad i `usage.json`. En ändrad fil räknas som "tiden slut". Raderas filen återställs tiden från servern vid nästa synk.
 - Tyst video som inte körs i helskärm och där ingen rör musen räknas inte efter 5 minuter.

@@ -224,11 +224,6 @@ function visaLista() {
             return `<li><span class="prick ${pa ? 'pa' : ''}"></span>${esc(d.name)} · ${pa ? 'används nu' : d.last_seen ? 'senast ' + klockslag(d.last_seen) : 'inte ansluten ännu'}</li>`;
           }).join('') : '<li>Ingen dator kopplad än – öppna Inställningar.</li>'}
         </ul>
-        <div class="knapprad">
-          <button data-extra="15">+15 min</button>
-          <button data-extra="30">+30 min</button>
-          <button data-extra="60">+60 min</button>
-        </div>
         <div class="knapprad tva">
           ${s.last ? '<button class="primar" data-las="false">Lås upp</button>' : '<button class="rod" data-las="true">Lås nu</button>'}
           <button data-installningar>Inställningar</button>
@@ -241,10 +236,6 @@ function visaLista() {
   vy.querySelectorAll('[data-barn]').forEach(kort => {
     const id = kort.dataset.barn;
     const barn = data.barn.find(b => b.id === id);
-    kort.querySelectorAll('[data-extra]').forEach(k => k.addEventListener('click', () => {
-      const m = Number(k.dataset.extra);
-      rpc('add_extra_time', { p_child: id, p_day: idag(), p_minutes: m }, `${barn.name} fick ${m} minuter extra.`);
-    }));
     kort.querySelector('[data-las]').addEventListener('click', e => {
       const las = e.currentTarget.dataset.las === 'true';
       rpc('set_locked', { p_child: id, p_day: idag(), p_locked: las }, las ? `${barn.name}s dator låses.` : `${barn.name}s dator låses upp.`);

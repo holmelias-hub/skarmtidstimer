@@ -134,16 +134,18 @@ class TestTid(unittest.TestCase):
         d["server_locked"] = False
         self.assertFalse(g.last(d))
 
-    def test_ge_extra_nar_tiden_ar_slut(self):
+    def test_las_nu_och_las_upp_ger_ingen_extra_tid(self):
         d = g.ny_dag(dag(0))
         d["weekday_minutes"] = 30
-        d["others_seconds"] = 50 * g.ENHET_S  # 20 min över
-        g.ge_extra(d, 15)
-        self.assertAlmostEqual(g.kvar_s(d), 15 * g.ENHET_S, delta=g.ENHET_S)
+        d["others_seconds"] = 10 * g.ENHET_S
         g.las_nu(d)
         self.assertEqual(g.kvar_s(d), 0)
-        g.ge_extra(d, -1)
-        self.assertGreater(g.kvar_s(d), 3600)
+        self.assertFalse(g.dagens_tid_slut(d))
+        g.las_upp(d)
+        self.assertEqual(g.kvar_s(d), 20 * g.ENHET_S)
+        d["others_seconds"] = 50 * g.ENHET_S
+        self.assertTrue(g.dagens_tid_slut(d))
+        self.assertFalse(hasattr(g, "ge_extra"))
 
     def test_ny_dag_behaller_regler(self):
         d = g.ny_dag(dag(0))
@@ -342,11 +344,6 @@ class TestTjanst(unittest.TestCase):
         self.assertNotIn("5 minuter kvar", self.lasare.aviseringar)
         self.assertIn("30 sekunder kvar", self.lasare.aviseringar)
 
-    def test_ingen_varning_med_fritt(self):
-        self.t.data["local_unlimited"] = True
-        self.ticka(5)
-        self.assertEqual(self.lasare.aviseringar, [])
-
     def test_las_fran_telefonen(self):
         FalskServer.svar.update(locked=True, changed=g.nu_utc())
         self.t.tick()
@@ -356,28 +353,40 @@ class TestTjanst(unittest.TestCase):
         self.assertFalse(self.t.hantera({"cmd": "pam_tid", "user": "barn1"})["tid_kvar"])
         self.assertTrue(self.t.hantera({"cmd": "pam_tid", "user": "foralder1"})["tid_kvar"])
 
-    def test_foraldralosen_och_vantetid(self):
-        self.t.data["others_seconds"] = 999999
+    def test_foraldralosen_haver_las_nu_och_vantetid(self):
+        self.assertTrue(self.t.hantera({"cmd": "las_nu", "pw": "Foralder123"})["ok"])
         self.assertFalse(self.t.hantera({"cmd": "pam_tid", "user": "barn1"})["tid_kvar"])
+        self.assertTrue(self.t.skriv_status()["last"])
         for _ in range(3):
-            self.assertFalse(self.t.hantera({"cmd": "foralder", "pw": "fel", "minuter": 15})["ok"])
-        r = self.t.hantera({"cmd": "foralder", "pw": "Foralder123", "minuter": 15})
+            self.assertFalse(self.t.hantera({"cmd": "las_upp", "pw": "fel"})["ok"])
+        r = self.t.hantera({"cmd": "las_upp", "pw": "Foralder123"})
         self.assertFalse(r["ok"])
         self.assertIn("Vänta", r["fel"])
         self.klocka.t += 31
-        self.assertTrue(self.t.hantera({"cmd": "foralder", "pw": "Foralder123", "minuter": 15})["ok"])
+        fore = g.tillatet_s(self.t.data)
+        self.assertTrue(self.t.hantera({"cmd": "las_upp", "pw": "Foralder123"})["ok"])
         self.assertTrue(self.t.hantera({"cmd": "pam_tid", "user": "barn1"})["tid_kvar"])
-        self.assertAlmostEqual(self.t.kvar(), 15 * g.ENHET_S, delta=g.ENHET_S)
-        self.assertEqual(g.las_json(g.USAGE)["local_extra_minutes"], self.t.data["local_extra_minutes"])
+        self.assertFalse(self.t.skriv_status()["last"])
+        self.assertEqual(g.tillatet_s(self.t.data), fore)  # ingen extra tid
+
+    def test_foraldralosen_ger_ingen_tid_nar_dagens_tid_ar_slut(self):
+        self.t.data["others_seconds"] = 999999
+        self.assertFalse(self.t.hantera({"cmd": "pam_tid", "user": "barn1"})["tid_kvar"])
+        r = self.t.hantera({"cmd": "las_upp", "pw": "Foralder123", "kalla": "inloggning"})
+        self.assertFalse(r["ok"])
+        self.assertIn("slut", r["fel"])
+        self.assertFalse(self.t.hantera({"cmd": "pam_tid", "user": "barn1"})["tid_kvar"])
+        self.assertEqual(self.t.data["local_extra_minutes"], 0)
+        self.assertEqual(self.t.hantera({"cmd": "foralder", "pw": "Foralder123", "minuter": 15})["fel"], "Okänt kommando")
 
     def test_inloggningsrutan_har_egen_sparr(self):
         for _ in range(9):
-            self.assertFalse(self.t.hantera({"cmd": "foralder", "pw": "Barn!123", "kalla": "inloggning"})["ok"])
-        self.assertTrue(self.t.hantera({"cmd": "foralder", "pw": "Foralder123", "kalla": "inloggning", "minuter": 15})["ok"])
+            self.assertFalse(self.t.hantera({"cmd": "las_upp", "pw": "Barn!123", "kalla": "inloggning"})["ok"])
+        self.assertTrue(self.t.hantera({"cmd": "las_upp", "pw": "Foralder123", "kalla": "inloggning"})["ok"])
         self.assertTrue(self.t.hantera({"cmd": "paus", "pw": "Foralder123", "paus": False})["ok"])
         for _ in range(10):
-            self.t.hantera({"cmd": "foralder", "pw": "Barn!123", "kalla": "inloggning"})
-        self.assertIn("Vänta", self.t.hantera({"cmd": "foralder", "pw": "Foralder123", "kalla": "inloggning"})["fel"])
+            self.t.hantera({"cmd": "las_upp", "pw": "Barn!123", "kalla": "inloggning"})
+        self.assertIn("Vänta", self.t.hantera({"cmd": "las_upp", "pw": "Foralder123", "kalla": "inloggning"})["fel"])
         self.assertTrue(self.t.hantera({"cmd": "las_nu", "pw": "Foralder123"})["ok"])
 
     def test_paus_och_las_nu(self):
@@ -457,7 +466,7 @@ class TestTjanst(unittest.TestCase):
 
     def test_saknad_config_hindrar_foraldraatgard(self):
         os.unlink(g.CONFIG)
-        r = self.t.hantera({"cmd": "foralder", "pw": "x", "minuter": 15})
+        r = self.t.hantera({"cmd": "las_upp", "pw": "x"})
         self.assertFalse(r["ok"])
         self.assertIn("--set-password", r["fel"])
 
@@ -494,7 +503,8 @@ class TestPamHjalp(unittest.TestCase):
     def test_foraldralosen(self):
         self.assertEqual(self.kor("foralder", {"ok": True}, stdin=b"Foralder123\0"), 0)
         self.assertEqual(self.begaran["pw"], "Foralder123")
-        self.assertEqual(self.begaran["minuter"], 15)
+        self.assertEqual(self.begaran["cmd"], "las_upp")
+        self.assertNotIn("minuter", self.begaran)
         self.assertEqual(self.begaran["kalla"], "inloggning")
         self.assertEqual(self.kor("foralder", {"ok": False}, stdin=b"fel\0"), 1)
         self.assertEqual(self.kor("foralder", {"ok": True}, stdin=b""), 1)

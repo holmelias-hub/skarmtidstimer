@@ -9,7 +9,7 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="760">
             <c:ClockFace Width="260" Height="260" Fraction="0" HorizontalAlignment="Center" />
             <TextBlock Text="Nu är tiden slut" FontSize="76" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,26,0,0" />
-            <TextBlock Text="Bra jobbat! Be en förälder låsa upp datorn." FontSize="28" HorizontalAlignment="Center"
+            <TextBlock Text="Bra jobbat! Dags att ta en paus från skärmen." FontSize="28" HorizontalAlignment="Center"
                        Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" />
 
             <Border x:Name="UnlockPanel" Style="{StaticResource Card}" Margin="0,36,0,0" Width="520" Padding="28">

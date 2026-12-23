@@ -9,7 +9,7 @@ using Skarmtidstimer.Core;
 namespace Skarmtidstimer.Windows;
 
 /// <summary>
-/// Föräldrafönstret: dagens tid för barnet, extra tid, paus och lås nu (allt kräver lösenordet).
+/// Föräldrafönstret: dagens tid för barnet, paus och lås nu (allt kräver lösenordet).
 /// På ett konto som inte begränsas visas bara om datorn är kopplad till telefonappen.
 /// </summary>
 public partial class MainWindow : Window
@@ -31,8 +31,6 @@ public partial class MainWindow : Window
         if (Height > max) Height = max;
 
         TestBanner.Visibility = Units.TestMode ? Visibility.Visible : Visibility.Collapsed;
-        ChooseLabel.Text = $"Ge extra tid idag ({Units.Plural})";
-        UnitText.Text = Units.Short;
         Title = $"Skärmtidstimer {Updater.Current}";
         if (_timer.Budget is { } b) Title += $" – {b.Device.ChildName}";
         else
@@ -42,7 +40,6 @@ public partial class MainWindow : Window
         }
         Activated += (_, _) => RefreshConfig();
         IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshConfig(); Refresh(); } };
-        HighlightQuick();
     }
 
     private void RefreshConfig()
@@ -70,7 +67,6 @@ public partial class MainWindow : Window
 
         string name = string.IsNullOrEmpty(b.Data.ChildName) ? b.Device.ChildName : b.Data.ChildName;
         StatusText.Text = b.Tampered ? "Tiden är slut (filen med dagens tid är ändrad)"
-            : b.Data.LocalUnlimited && !b.Expired ? $"{name}: fritt resten av dagen"
             : b.Expired ? $"{name}: tiden är slut för idag"
             : b.ToiletActive ? $"{name}: toabesök – {Units.Remaining(b.Remaining)} idag"
             : b.Data.Paused ? $"{name}: pausad – {Units.Remaining(b.Remaining)} idag"
@@ -79,43 +75,9 @@ public partial class MainWindow : Window
         SyncText.Visibility = Visibility.Visible;
 
         bool ok = _configError is null;
-        ExtraButton.IsEnabled = ok;
         PauseButton.IsEnabled = ok && !b.Expired;
         PauseButton.Content = b.Data.Paused ? "Fortsätt räkna" : "Pausa räkningen";
         LockButton.IsEnabled = ok && !b.Expired;
-    }
-
-    // ---- Val av tid ----
-
-    private int? ReadAmount()
-    {
-        if (int.TryParse(AmountBox.Text, out int n) && n >= Units.MinAmount && n <= Units.MaxAmount) return n;
-        MessageBox.Show(this, $"Välj mellan {Units.MinAmount} och {Units.MaxAmount} {Units.Plural}.", "Skärmtidstimer",
-            MessageBoxButton.OK, MessageBoxImage.Information);
-        return null;
-    }
-
-    private void SetAmount(int n) => AmountBox.Text = Math.Clamp(n, Units.MinAmount, Units.MaxAmount).ToString();
-
-    private void Quick_Click(object sender, RoutedEventArgs e) => SetAmount(int.Parse((string)((Button)sender).Tag));
-    private void Minus_Click(object sender, RoutedEventArgs e) => SetAmount((int.TryParse(AmountBox.Text, out int n) ? n : 15) - 5);
-    private void Plus_Click(object sender, RoutedEventArgs e) => SetAmount((int.TryParse(AmountBox.Text, out int n) ? n : 15) + 5);
-
-    private void AmountBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
-        e.Handled = !e.Text.All(char.IsDigit);
-
-    private void AmountBox_TextChanged(object sender, TextChangedEventArgs e) => HighlightQuick();
-
-    private void HighlightQuick()
-    {
-        if (QuickGrid is null) return;
-        foreach (Button b in QuickGrid.Children)
-        {
-            bool selected = (string)b.Tag == AmountBox.Text;
-            b.Background = selected ? (Brush)FindResource("RedBrush") : (Brush)FindResource("CardBrush");
-            b.Foreground = selected ? Brushes.White : (Brush)FindResource("TextBrush");
-            b.BorderBrush = selected ? (Brush)FindResource("RedBrush") : (Brush)FindResource("LineBrush");
-        }
     }
 
     // ---- Föräldraåtgärder ----
@@ -137,18 +99,6 @@ public partial class MainWindow : Window
                 "Skärmtidstimer", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         Refresh();
-    }
-
-    private void Extra_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshConfig();
-        if (_configError is not null)
-        {
-            MessageBox.Show(this, _configError, "Skärmtidstimer", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-        if (_timer.Budget is not { } budget || ReadAmount() is not int n) return;
-        if (Ask($"Ge {Units.Count(n)} extra idag")) Run(() => budget.GiveExtra(n));
     }
 
     private void Pause_Click(object sender, RoutedEventArgs e)

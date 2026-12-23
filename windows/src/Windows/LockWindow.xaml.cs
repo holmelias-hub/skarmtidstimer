@@ -15,7 +15,6 @@ public partial class LockWindow : Window
     private readonly DispatcherTimer _lockoutTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private RECT _bounds;
     private bool _busy;
-    private System.Windows.Controls.Button? _firstChoice;
 
     internal bool IsPrimary { get; }
     internal bool AllowClose { get; set; }
@@ -23,9 +22,9 @@ public partial class LockWindow : Window
 
     /// <summary>
     /// Anropas när rätt lösenord har angetts (eller nödutgången i testläge).
-    /// Andra argumentet: 0 = vanlig upplåsning, &gt;0 = extra tid, -1 = fritt resten av dagen.
+    /// Andra argumentet: true = nödutgången. Upplåsningen häver bara "lås nu" – den ger aldrig extra tid.
     /// </summary>
-    internal event Action<LockWindow, int>? UnlockRequested;
+    internal event Action<LockWindow, bool>? UnlockRequested;
 
     internal LockWindow(bool isPrimary, RECT bounds)
     {
@@ -57,8 +56,8 @@ public partial class LockWindow : Window
         Activated += (_, _) =>
         {
             if (!IsPrimary) return;
-            if (_firstChoice is not null) { _firstChoice.Focus(); Keyboard.Focus(_firstChoice); }
-            else { Pw.Focus(); Keyboard.Focus(Pw); }
+            Pw.Focus();
+            Keyboard.Focus(Pw);
         };
         Loaded += (_, _) => { Place(_bounds); if (IsPrimary) { UpdateLockout(); _lockoutTimer.Start(); } };
         Closed += (_, _) => _lockoutTimer.Stop();
@@ -116,7 +115,9 @@ public partial class LockWindow : Window
         if (result == GateResult.Ok)
         {
             MessageText.Text = "";
-            ShowExtraChoices(); // föräldern väljer hur mycket extra tid barnet får
+            UnlockRequested?.Invoke(this, false); // visar ett meddelande om dagens tid är slut
+            UnlockButton.IsEnabled = true;
+            Pw.Focus();
             return;
         }
         MessageText.Text = message;
@@ -125,58 +126,11 @@ public partial class LockWindow : Window
         Pw.Focus();
     }
 
-    private void ShowExtraChoices()
-    {
-        _lockoutTimer.Stop();
-        UnlockStack.Children.Clear();
-        UnlockStack.Children.Add(new System.Windows.Controls.TextBlock
-        {
-            Text = "Hur mycket extra tid?",
-            FontSize = 20,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 10),
-        });
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 3 };
-        foreach (int m in new[] { 15, 30, 60 })
-        {
-            var b = new System.Windows.Controls.Button
-            {
-                Content = $"+{m} {Units.Short}",
-                Style = (Style)FindResource("BigButton"),
-                Margin = new Thickness(4, 0, 4, 0),
-                MinHeight = 60,
-                Name = $"Extra{m}",
-            };
-            int minutes = m;
-            b.Click += (_, _) => UnlockRequested?.Invoke(this, minutes);
-            grid.Children.Add(b);
-            _firstChoice ??= b;
-        }
-        UnlockStack.Children.Add(grid);
-        var rest = new System.Windows.Controls.Button
-        {
-            Content = "Fritt resten av dagen",
-            Style = (Style)FindResource("PrimaryButton"),
-            Margin = new Thickness(4, 12, 4, 0),
-            Name = "RestOfDay",
-        };
-        rest.Click += (_, _) => UnlockRequested?.Invoke(this, -1);
-        UnlockStack.Children.Add(rest);
-        UnlockStack.Children.Add(MessageText);
-        // Fokus på +15 så att föräldern kan välja med tangentbordet (Tab, mellanslag).
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            if (_firstChoice is null) return;
-            _firstChoice.Focus();
-            Keyboard.Focus(_firstChoice);
-        });
-    }
-
 #if TESTLAGE
     private void Emergency_Click(object sender, RoutedEventArgs e)
     {
         Log.Write("Nödutgång använd (testläge).");
-        UnlockRequested?.Invoke(this, 15);
+        UnlockRequested?.Invoke(this, true);
     }
 #endif
 
