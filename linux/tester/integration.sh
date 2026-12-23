@@ -49,7 +49,7 @@ logga sktforalder JA 'Admin!123'
 
 styr "{\"locked\": true, \"changed\": \"$(date -u +%FT%TZ)\"}"
 vanta_synk; vanta_synk
-kolla "låst från telefonen" "skarmtidstimer --status | grep -q 'Kvar idag: slut'"
+kolla "låst från telefonen" "skarmtidstimer --status | grep -q 'Kvar idag: låst'"
 logga sktbarn NEJ 'Barn!123'
 logga sktforalder JA 'Admin!123'
 logga sktbarn JA 'Foralder123'
