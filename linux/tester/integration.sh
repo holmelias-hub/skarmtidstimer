@@ -11,6 +11,7 @@ fel() { echo "FEL  $*"; FEL=$((FEL + 1)); }
 kolla() { if eval "$2"; then ok "$1"; else fel "$1"; fi; }
 
 export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/dev/null || true
 apt-get install -y pamtester ./"$DEB" >/dev/null || { echo "Installationen misslyckades"; exit 1; }
 kolla "PAM-regeln finns i common-auth" "grep -q pam-hjalp /etc/pam.d/common-auth"
 kolla "release-paketet har inte testläget" "grep -q 'TESTLAGE = False' /usr/lib/skarmtidstimer/skarmtidstimer/testlage.py"
