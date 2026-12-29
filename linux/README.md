@@ -59,7 +59,7 @@ Kontrollera med `skarmtidstimer --status`.
 | Vad | Hur |
 |---|---|
 | Pausa, lås nu, lås upp | Telefonappen (lås nu/lås upp), eller **Skärmtidstimer** i menyn (föräldralösenordet krävs) |
-| 15 minuter när skärmen är låst | Skriv föräldralösenordet i lösenordsrutan |
+| Häva "Lås nu" vid den låsta skärmen (om det finns tid kvar) | Skriv föräldralösenordet i lösenordsrutan |
 | Toabesök (barnet själv, 2 per dag) | Klicka en gång på mini-timern |
 | Se dagens tid | `skarmtidstimer --status` |
 | Byt föräldralösenord | `sudo skarmtidstimer --set-password` |
